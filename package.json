@@ -1,0 +1,22 @@
+{
+  "name": "stop-adedonha",
+  "version": "1.0.0",
+  "description": "Stop (Adedonha) para jogar na sala: a TV mostra e cada um escreve no celular.",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node servidor/index.js",
+    "test": "node --test testes/*.test.js"
+  },
+  "dependencies": {
+    "express": "^5.3.0",
+    "qrcode": "^1.5.4",
+    "socket.io": "^4.8.4"
+  },
+  "devDependencies": {
+    "socket.io-client": "^4.8.4"
+  }
+}

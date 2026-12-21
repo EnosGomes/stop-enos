@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#1b3a9e">
+<title>Stop!</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/comum/base.css">
+<link rel="stylesheet" href="/celular/celular.css">
+</head>
+<body>
+<div id="app">
+  <header id="topo" hidden></header>
+  <main id="tela"></main>
+  <footer id="pe" hidden></footer>
+</div>
+<div id="aviso" role="status" aria-live="polite"></div>
+<div id="conexao" hidden>Reconectando…</div>
+<noscript>Ative o JavaScript para jogar.</noscript>
+<script src="/socket.io/socket.io.js"></script>
+<script type="module" src="/celular/celular.js"></script>
+</body>
+</html>

@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stop! na TV</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/comum/base.css">
+<link rel="stylesheet" href="/tv/tv.css">
+</head>
+<body>
+<header id="topo">
+  <span class="marca-jogo">STOP!</span><span id="rodada"></span>
+  <span id="sala"></span>
+  <button id="bt-nova">Nova sala</button><button id="bt-som">Som ligado</button>
+</header>
+<main id="tela"></main>
+<div id="capa"><div class="logo">STOP!</div><p>Pegue o celular, a turma e a memória.</p><button id="bt-comecar" autofocus>Começar</button></div>
+<div id="conexao" hidden>Reconectando ao servidor…</div>
+<script src="/socket.io/socket.io.js"></script>
+<script type="module" src="/tv/tv.js"></script>
+</body>
+</html>

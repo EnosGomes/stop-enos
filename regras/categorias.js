@@ -11,10 +11,9 @@ export const GRUPOS = [
       { id: 'cor', nome: 'Cor' },
       { id: 'objeto', nome: 'Objeto' },
       { id: 'comida', nome: 'Comida' },
-      { id: 'filme', nome: 'Filme', artigo: true },
-      { id: 'novela', nome: 'Novela', artigo: true },
+      { id: 'novela', nome: 'Novela ou filme', artigo: true },
       { id: 'desenho', nome: 'Desenho', artigo: true },
-      { id: 'cantor', nome: 'Cantor(a)' },
+      { id: 'cantor', nome: 'Cantor(a) ou banda', artigo: true },
       { id: 'ator', nome: 'Ator/Atriz' },
       { id: 'serie', nome: 'Série', artigo: true },
     ],
@@ -22,6 +21,7 @@ export const GRUPOS = [
   {
     nome: 'Extras',
     categorias: [
+      { id: 'filme', nome: 'Filme', artigo: true },
       { id: 'cep', nome: 'CEP' },
       { id: 'profissao', nome: 'Profissão' },
       { id: 'carro', nome: 'Carro' },

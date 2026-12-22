@@ -103,6 +103,8 @@ const quem = (id) => e.jogadores.find((j) => j.id === id) || { nome: '?', cor: 0
 const circulada = (l) => `<div class="circulada">${l}<svg viewBox="0 0 300 260" preserveAspectRatio="none"><path vector-effect="non-scaling-stroke" d="M210 22C120-8 14 40 12 132c-2 88 92 118 168 108 78-10 116-62 108-124C280 48 196 8 96 26"/></svg></div>`;
 
 function desenhar() {
+  $('#bt-voltar').hidden = !!local;
+  $('#bt-criar').hidden = !!local || (e.fase !== 'espera' && e.fase !== 'final');
   $('#bt-nova').hidden = !!assistir || e.fase !== 'espera' && e.fase !== 'final';
   $('#rodada').textContent = e.rodada ? `Rodada ${e.rodada} de ${e.config.rodadas}` : '';
   pintar($('#sala'), e.fase === 'espera' || !qr ? '' : `Entre em ${esc(qr.base.replace(/^https?:\/\//, ''))}/jogar · sala <b>${e.codigo}</b>`);
@@ -219,17 +221,23 @@ $('#bt-comecar').onclick = () => {
   if (!local) document.documentElement.requestFullscreen?.().catch(() => {});
 };
 $('#tv-form').onsubmit = (ev) => { ev.preventDefault(); abrir(); };
-let certeza;
-$('#bt-nova').onclick = (ev) => {
-  const b = ev.currentTarget;
-  if (e?.jogadores.length && !certeza) {
-    b.textContent = 'Todos saem. Confirmar?';
-    certeza = setTimeout(() => { certeza = null; b.textContent = 'Nova sala'; }, 4000);
-    return;
-  }
-  clearTimeout(certeza); certeza = null; b.textContent = 'Nova sala';
-  abrir(true);
-};
+/** Com gente na sala, o botão pede um segundo toque antes de agir. */
+function comCerteza(b, aviso, fazer) {
+  const texto = b.textContent;
+  let certeza = null;
+  const soltar = () => { clearTimeout(certeza); certeza = null; b.textContent = texto; };
+  b.onclick = () => {
+    if (e?.jogadores.length && !certeza) { b.textContent = aviso; certeza = setTimeout(soltar, 4000); return; }
+    soltar();
+    fazer();
+  };
+}
+comCerteza($('#bt-nova'), 'Todos saem. Confirmar?', () => abrir(true));
+comCerteza($('#bt-voltar'), 'Sair da TV? Confirmar', () => { location.href = '/'; });
+comCerteza($('#bt-criar'), 'Sair da TV? Confirmar', () => { location.href = '/?criar=1'; });
+// No app da TV não há página inicial: o jogo roda aqui dentro e sair encerraria a sala.
+$('#capa-nav').hidden = !!local;
+$('#capa-nav').onclick = (ev) => { const ir = ev.target.dataset.ir; if (ir) location.href = ir; };
 tela.addEventListener('click', (ev) => {
   if (ev.target.id !== 'bt-ip') return;
   indiceIP = (indiceIP + 1) % enderecos.length;

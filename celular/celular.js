@@ -53,7 +53,7 @@ socket.on('encerrada', () => { esquecer(); mostrarEntrada(); avisar('A sala foi 
 function esquecer() { alvo = null; modo = ''; try { history.replaceState(null, '', '/'); } catch { /* segue */ } vaga = null; e = null; montada = ''; guardar('stop-vaga', null); }
 
 // ---------- página inicial, lista e entrada ----------
-let modo = location.pathname === '/jogar' && !salaDaUrl ? 'codigo' : ''; // '' na inicial, 'criar' ou 'codigo'
+let modo = new URLSearchParams(location.search).has('criar') ? 'criar' : location.pathname === '/jogar' && !salaDaUrl ? 'codigo' : ''; // '' na inicial, 'criar' ou 'codigo'
 let alvo = salaDaUrl ? { codigo: salaDaUrl, convite: new URLSearchParams(location.hash.slice(1)).get('c') } : null; // sala escolhida
 let privada = false; // na criação
 let listando = null;

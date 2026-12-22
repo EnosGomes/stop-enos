@@ -43,7 +43,7 @@ const dedosDeTodos = (js, n = 3) => Promise.all(js.map((s) => pedir(s, 'dedos', 
 test('partida completa de 3 rodadas com 4 jogadores', async () => {
   const p = await montar(4, [{ opcao: 'rodadas', valor: 3 }]);
   const { sala, js, tv } = p;
-  assert.equal(sala.listaCategorias().length, 12);
+  assert.equal(sala.listaCategorias().length, 11);
   assert.equal(new Set([...sala.jogadores.values()].map((j) => j.cor)).size, 4, 'cores não repetem');
   assert.ok((await pedir(js[1], 'comecar')).erro, 'só o anfitrião começa');
   await pedir(js[0], 'comecar');
@@ -66,8 +66,8 @@ test('partida completa de 3 rodadas com 4 jogadores', async () => {
     assert.ok((await pedir(js[1], 'respostas', { respostas: encher(sala, 'tarde') })).erro, 'atrasado é recusado');
     await espera(() => sala.fase === 'conferencia', 'conferência');
     while (sala.fase === 'conferencia') await Promise.all(js.map((s) => pedir(s, 'pronto')));
-    assert.equal(sala.jogadores.get(js[0].meuId).pontos, 120 * r);
-    assert.equal(sala.jogadores.get(js[2].meuId).pontos, 60 * r);
+    assert.equal(sala.jogadores.get(js[0].meuId).pontos, 110 * r);
+    assert.equal(sala.jogadores.get(js[2].meuId).pontos, 55 * r);
     assert.equal(sala.jogadores.get(js[1].meuId).pontos, 0);
   }
   assert.equal(new Set(letras).size, 3, 'letras não repetem');

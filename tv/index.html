@@ -12,10 +12,10 @@
 <header id="topo">
   <span class="marca-jogo">STOP!</span><span id="rodada"></span>
   <span id="sala"></span>
-  <button id="bt-nova">Nova sala</button><button id="bt-som">Som ligado</button>
+  <button id="bt-voltar">Voltar</button><button id="bt-criar">Criar sala online</button><button id="bt-nova">Nova sala</button><button id="bt-som">Som ligado</button>
 </header>
 <main id="tela"></main>
-<div id="capa"><div class="logo">STOP!</div><p>Pegue o celular, a turma e a memória.</p><form id="tv-form" hidden><input id="tv-senha" maxlength="12" placeholder="Senha da sala" aria-label="Senha da sala" autocomplete="off"><button>Entrar</button></form><button id="bt-comecar" autofocus>Começar</button></div>
+<div id="capa"><div class="logo">STOP!</div><p>Pegue o celular, a turma e a memória.</p><form id="tv-form" hidden><input id="tv-senha" maxlength="12" placeholder="Senha da sala" aria-label="Senha da sala" autocomplete="off"><button>Entrar</button></form><button id="bt-comecar" autofocus>Começar</button><nav id="capa-nav"><button data-ir="/">Voltar</button><button data-ir="/?criar=1">Criar sala online</button></nav></div>
 <div id="conexao" hidden>Reconectando ao servidor…</div>
 <script>
 // Android System WebView antigo desenha a tela torta: avisa como resolver.

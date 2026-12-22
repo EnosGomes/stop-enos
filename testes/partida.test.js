@@ -201,11 +201,59 @@ test('sala online: criada pelo celular, sem TV, com sorteio no próprio celular'
   await pedir(a, 'reagir', { i: 0 });
   assert.ok((await pedir(a, 'reagir', { i: 99 })).erro);
   await espera(() => reacao, 'reação');
+  await pedir(b, 'lobby', { pronto: true });
   await pedir(a, 'comecar');
   await dedosDeTodos([a, b], 4);
   await espera(() => a.e.fase === 'sorteio', 'sorteio');
   assert.equal(a.e.sorteio.passos, 8);
   await espera(() => tv.e.fase === 'escrita', 'tv acompanha');
+});
+
+test('salas online: lista, senha, convite e quem foi tirado', async () => {
+  const p = await montar(1); // sala de TV não aparece na lista
+  const ana = p.ligar();
+  assert.ok((await pedir(ana, 'criar', { nome: 'Ana', senha: '12' })).erro, 'senha curta');
+  assert.equal(p.jogo.salas.size, 1, 'sala recusada não fica aberta');
+  const { sala } = await pedir(ana, 'criar', { nome: 'Ana', senha: 'pipa22', nomeSala: 'Stop da vó' });
+  const beto = p.ligar();
+  await pedir(beto, 'criar', { nome: 'Beto' });
+  const visita = p.ligar();
+  const { salas } = await pedir(visita, 'salas');
+  assert.deepEqual(salas.map((s) => [s.nome, s.privada, s.jogadores]).sort(), [['Sala de Beto', false, 1], ['Stop da vó', true, 1]]);
+  assert.ok(!JSON.stringify(salas).includes('pipa22') && !JSON.stringify(salas).includes(ana.e.sala.convite));
+  assert.equal((await pedir(visita, 'entrar', { sala, nome: 'V' })).precisaSenha, true);
+  assert.ok((await pedir(visita, 'entrar', { sala, nome: 'V', senha: 'errada' })).erro);
+  assert.ok((await pedir(p.ligar(), 'tv:assistir', { codigo: sala })).precisaSenha, 'TV também precisa da senha');
+  assert.ok(!(await pedir(visita, 'entrar', { sala, nome: 'V', senha: 'pipa22', aparelho: 'x1' })).erro);
+  await espera(() => visita.e, 'estado');
+  assert.equal(visita.e.sala.senha, undefined, 'só o anfitrião vê a senha');
+  const conv = p.ligar();
+  assert.ok(!(await pedir(conv, 'entrar', { sala, nome: 'C', convite: ana.e.sala.convite })).erro, 'convite dispensa senha');
+  await pedir(ana, 'remover', { id: visita.e.eu });
+  assert.ok((await pedir(p.ligar(), 'entrar', { sala, nome: 'V', senha: 'pipa22', aparelho: 'x1' })).erro, 'quem foi tirado não volta');
+  const velho = ana.e.sala.convite;
+  await pedir(ana, 'identificar', { senha: 'nova55' });
+  assert.ok((await pedir(p.ligar(), 'entrar', { sala, nome: 'D', convite: velho })).erro, 'convite velho não vale');
+  const chato = p.ligar();
+  for (let i = 0; i < 10; i++) await pedir(chato, 'entrar', { sala, nome: 'Z', senha: `erro${i}` });
+  assert.match((await pedir(chato, 'entrar', { sala, nome: 'Z', senha: 'nova55' })).erro, /Muitas/);
+});
+
+test('lobby: começa quando todos estão prontos', async () => {
+  const p = await montar(0);
+  const a = p.ligar(); const b = p.ligar(); const c = p.ligar();
+  const { sala } = await pedir(a, 'criar', { nome: 'Ana' });
+  await pedir(b, 'entrar', { sala, nome: 'Beto' });
+  await pedir(c, 'entrar', { sala, nome: 'Caio' });
+  assert.ok((await pedir(a, 'comecar')).erro);
+  await pedir(b, 'lobby', { pronto: true });
+  assert.ok((await pedir(a, 'comecar')).erro);
+  await pedir(c, 'lobby', { pronto: true });
+  await pedir(b, 'lobby', { pronto: false });
+  assert.ok((await pedir(a, 'comecar')).erro, 'dá para desistir');
+  assert.ok((await pedir(b, 'comecar', { forcar: true })).erro, 'só o anfitrião força');
+  assert.deepEqual(await pedir(a, 'comecar', { forcar: true }), {});
+  assert.equal(p.jogo.salas.get(sala).fase, 'dedos');
 });
 
 test('internet: limita salas novas e pedidos do mesmo visitante', () => {

@@ -1,6 +1,7 @@
 // Salas e mensagens, sem saber se está no computador (Node) ou dentro da TV (Android).
 import { Sala } from './sala.js';
 import { inteiro } from './sorte.js';
+import { limparEntrada, MAX_NOME } from '../regras/texto.js';
 import { REACOES } from '../regras/reacoes.js';
 
 const LETRAS_CODIGO = 'BCDFGHJLMNPRSTVXZ'; // sem vogais, para não formar palavras
@@ -8,6 +9,7 @@ const DUAS_HORAS = 2 * 60 * 60 * 1000;
 const DEZ_MINUTOS = 10 * 60 * 1000;
 const SALAS_POR_ORIGEM = 8; // salas novas do mesmo endereço a cada 10 minutos
 const PEDIDOS_POR_SEGUNDO = 30;
+const ERROS_DE_SENHA = 10; // por visitante, a cada 10 minutos
 
 export class Central {
   /** bases() devolve os endereços que os celulares usam, como http://192.168.0.5:3000 */
@@ -17,6 +19,7 @@ export class Central {
     this.bases = bases;
     this.salas = new Map();
     this.conexoes = new Set();
+    this.errosDeSenha = new Map(); // origem -> horários dos erros
     this.criadas = new Map(); // origem -> horários das salas que abriu
     this.faxina = setInterval(() => this.limpar(), 5 * 60 * 1000);
     this.faxina.unref?.();
@@ -64,11 +67,32 @@ export class Central {
     return null;
   }
 
+  /** Confere a senha da sala. Devolve o motivo da recusa, ou null se pode entrar. */
+  semPermissao(sala, c, d) {
+    if (d.convite && sala.podeEntrar({ convite: d.convite })) return null;
+    if (sala.podeEntrar()) return null;
+    if (!d.senha) return { erro: 'Essa sala tem senha. Digite para entrar.', precisaSenha: true };
+    const quem = c.origem || c;
+    const erros = (this.errosDeSenha.get(quem) || []).filter((t) => Date.now() - t < DEZ_MINUTOS);
+    if (erros.length >= ERROS_DE_SENHA) return { erro: 'Muitas senhas erradas. Espere alguns minutos.', precisaSenha: true };
+    if (sala.podeEntrar({ senha: d.senha })) return null;
+    this.errosDeSenha.set(quem, [...erros, Date.now()]);
+    return { erro: 'Senha errada. Confira com quem criou a sala.', precisaSenha: true };
+  }
+
+  listarSalas() {
+    return [...this.salas.values()]
+      .filter((s) => s.online && [...s.jogadores.values()].some((j) => j.conectado))
+      .sort((a, b) => (a.fase !== 'espera') - (b.fase !== 'espera') || b.ultimaAtividade - a.ultimaAtividade)
+      .slice(0, 30).map((s) => s.resumo());
+  }
+
   limpar() {
+    for (const [o, ts] of this.errosDeSenha) if (Date.now() - ts.at(-1) > DEZ_MINUTOS) this.errosDeSenha.delete(o);
     for (const [o, ts] of this.criadas) if (Date.now() - ts.at(-1) > DEZ_MINUTOS) this.criadas.delete(o);
     for (const s of [...this.salas.values()]) {
       // Sala onde ninguém entrou não precisa esperar tanto.
-      const limite = s.jogadores.size ? DUAS_HORAS : DEZ_MINUTOS;
+      const limite = s.jogadores.size && !s.online ? DUAS_HORAS : DEZ_MINUTOS;
       if (!this.da(s).length && Date.now() - s.ultimaAtividade > limite) this.fecharSala(s);
     }
   }
@@ -136,20 +160,27 @@ const ACOES = {
     return { codigo: c.sala.codigo, segredo: c.sala.segredoTV, enderecos: central.bases() };
   }),
   // TV que só acompanha uma sala aberta por um celular.
-  'tv:assistir': livre((central, c, { codigo }) => {
-    const sala = achar(central, codigo);
+  'tv:assistir': livre((central, c, d) => {
+    const sala = achar(central, d.codigo);
     if (!sala) return { erro: 'Sala não encontrada. Confira o código.' };
+    const recusa = central.semPermissao(sala, c, d);
+    if (recusa) return recusa;
     c.sala = sala; c.eu = null; c.tv = true;
     c.emitir('estado', sala.estadoTV());
     return { codigo: sala.codigo, enderecos: central.bases() };
   }),
+  salas: livre((central) => ({ salas: central.listarSalas() })),
   criar: livre((central, c, d) => {
     if (c.eu) return { erro: 'Você já está em uma sala.' };
     if (typeof d.nome !== 'string' || !d.nome.trim()) return { erro: 'Escreva seu nome para entrar.' };
     const cheio = central.semVaga(c.origem);
     if (cheio) return cheio;
     const sala = central.criarSala();
+    sala.online = true;
     sala.config.distancia = true;
+    const nome = limparEntrada(d.nome, MAX_NOME).trim();
+    const dados = sala.identificar({ nome: limparEntrada(d.nomeSala, 24).trim() || `Sala de ${nome}`, senha: d.senha });
+    if (dados.erro) { central.fecharSala(sala); return dados; }
     const r = sala.entrar(d);
     if (r.erro) { central.fecharSala(sala); return r; }
     c.sala = sala; c.eu = r.id;
@@ -160,10 +191,14 @@ const ACOES = {
   entrar: livre((central, c, d) => {
     if (c.eu) return { erro: 'Você já está na sala.' };
     const sala = achar(central, d.sala);
-    if (!sala) return { erro: 'Sala não encontrada. Confira o código na TV.' };
+    if (!sala) return { erro: 'Sala não encontrada. Confira o código.' };
+    if (typeof d.aparelho === 'string' && sala.barrados.has(d.aparelho)) return { erro: 'O anfitrião tirou você desta sala.' };
+    const recusa = central.semPermissao(sala, c, d);
+    if (recusa) return recusa;
     const r = sala.entrar(d);
     if (r.erro) return r;
     c.sala = sala; c.eu = r.id;
+    if (typeof d.aparelho === 'string') sala.jogadores.get(r.id).aparelho = d.aparelho.slice(0, 40);
     c.emitir('estado', sala.estadoJogador(r.id));
     return r;
   }),
@@ -190,10 +225,17 @@ const ACOES = {
   }),
   sair: jogador((s, eu, _d, central) => central.tirar(s, eu)),
   configurar: anfitriao((s, _eu, d) => s.configurar(d)),
-  comecar: anfitriao((s) => s.comecar()),
+  lobby: jogador((s, eu, d) => s.marcarLobby(eu, d.pronto)),
+  identificar: anfitriao((s, _eu, d) => s.identificar({ senha: d.senha })),
+  comecar: anfitriao((s, _eu, d) => s.comecar(d)),
   encerrarEscrita: anfitriao((s) => s.encerrarEscrita()),
   avancar: anfitriao((s) => (s.fase === 'placar' ? s.depoisDoPlacar() : s.avancarCategoria())),
   juntar: anfitriao((s, _eu, d) => s.juntar(d.ids)),
   voltarParaEspera: anfitriao((s) => s.voltarParaEspera()),
-  remover: anfitriao((s, eu, d, central) => (d.id === eu ? { erro: 'Use o botão Sair.' } : central.tirar(s, d.id))),
+  remover: anfitriao((s, eu, d, central) => {
+    if (d.id === eu) return { erro: 'Use o botão Sair.' };
+    const j = s.jogadores.get(d.id);
+    if (s.online && j?.aparelho) s.barrados.add(j.aparelho); // em sala da internet, não volta
+    return central.tirar(s, d.id);
+  }),
 };

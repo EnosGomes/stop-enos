@@ -27,6 +27,11 @@ export class Sala {
     this.jogadores = new Map();
     this.anfitriaoId = null;
     this.config = configPadrao();
+    this.online = false; // só as criadas pelo celular aparecem na lista
+    this.nome = '';
+    this.senha = ''; // vazia = aberta
+    this.convite = segredo(); // vai no link: quem foi convidado não digita a senha
+    this.barrados = new Set();
     this.ultimaAtividade = Date.now();
     this.proximoId = 1;
     this.relogios = {};
@@ -48,7 +53,7 @@ export class Sala {
   }
 
   zerarJogador(j) {
-    Object.assign(j, { pontos: 0, boas: 0, unicas: 0, stops: 0, brancos: 0, anuladas: 0, dedos: null, respostas: {} });
+    Object.assign(j, { pontos: 0, pronto: false, boas: 0, unicas: 0, stops: 0, brancos: 0, anuladas: 0, dedos: null, respostas: {} });
   }
 
   // ---------- relógio ----------
@@ -79,6 +84,49 @@ export class Sala {
   }
 
   encerrar() { for (const n of Object.keys(this.relogios)) this.cancelar(n); }
+
+  // ---------- sala online ----------
+
+  /** Define nome e senha. Senha vazia deixa a sala aberta. */
+  identificar({ nome, senha }) {
+    if (nome !== undefined) this.nome = limparEntrada(nome, 24).trim() || this.nome;
+    if (senha !== undefined) {
+      const s = typeof senha === 'string' ? senha.trim() : '';
+      if (s && (s.length < 4 || s.length > 12)) return erro('A senha precisa ter de 4 a 12 caracteres.');
+      if (s !== this.senha) this.convite = segredo(); // convites antigos deixam de valer
+      this.senha = s;
+    }
+    this.avisar();
+    return {};
+  }
+
+  podeEntrar({ senha, convite } = {}) {
+    if (!this.senha) return true;
+    return (typeof convite === 'string' && convite === this.convite) || (typeof senha === 'string' && senha.trim() === this.senha);
+  }
+
+  /** O que a lista pública mostra. Nunca leva a senha nem o convite. */
+  resumo() {
+    return {
+      codigo: this.codigo, nome: this.nome, privada: !!this.senha,
+      anfitriao: this.jogadores.get(this.anfitriaoId)?.nome || '',
+      jogadores: this.jogadores.size, maximo: MAX_JOGADORES,
+      jogando: this.fase !== 'espera' && this.fase !== 'final', rodada: this.rodada, rodadas: this.config.rodadas,
+    };
+  }
+
+  /** Cada um avisa no lobby que pode começar. */
+  marcarLobby(id, pronto) {
+    if (this.fase !== 'espera') return erro('A partida já começou.');
+    this.jogadores.get(id).pronto = pronto === true;
+    this.avisar();
+    return {};
+  }
+
+  faltamProntos() {
+    if (!this.config.distancia) return 0;
+    return [...this.jogadores.values()].filter((j) => j.conectado && !j.pronto && j.id !== this.anfitriaoId).length;
+  }
 
   // ---------- jogadores ----------
 
@@ -207,9 +255,10 @@ export class Sala {
 
   // ---------- partida ----------
 
-  comecar() {
+  comecar({ forcar } = {}) {
     if (this.fase !== 'espera' && this.fase !== 'final') return erro('A partida já começou.');
     if (this.listaCategorias().length < MIN_CATEGORIAS) return erro(`Escolha pelo menos ${MIN_CATEGORIAS} categorias.`);
+    if (this.fase === 'espera' && forcar !== true && this.faltamProntos()) return erro('Ainda tem gente que não está pronta.');
     this.zerarPartida();
     this.novaRodada();
     return {};
@@ -514,7 +563,7 @@ export class Sala {
   estado() {
     const f = this.fase;
     const e = {
-      codigo: this.codigo, fase: f, rodada: this.rodada, config: this.config,
+      codigo: this.codigo, sala: { nome: this.nome, online: this.online, privada: !!this.senha, convite: this.senha ? this.convite : null }, fase: f, rodada: this.rodada, config: this.config,
       categorias: this.listaCategorias(),
       restante: this.restante('fase'), duracao: this.duracao,
       letra: ['espera', 'dedos', 'sorteio'].includes(f) ? null : this.letra,
@@ -522,7 +571,7 @@ export class Sala {
         id: j.id, nome: j.nome, cor: j.cor, avatar: j.avatar, pontos: j.pontos, conectado: j.conectado,
         anfitriao: j.id === this.anfitriaoId,
         participa: f === 'espera' || this.participantes.includes(j.id),
-        escolheu: j.dedos !== null,
+        escolheu: j.dedos !== null, pronto: j.pronto,
         preenchidos: f === 'escrita' ? this.preenchidos(j) : 0,
       })),
     };
@@ -556,6 +605,7 @@ export class Sala {
     const e = this.estado();
     e.eu = id;
     e.meusDedos = j.dedos;
+    if (id === this.anfitriaoId) e.sala.senha = this.senha;
     // Sem TV por perto, o próprio celular mostra o sorteio.
     if (this.fase === 'sorteio' && this.config.distancia) e.sorteio = this.sorteio;
     if (this.fase === 'escrita' || this.fase === 'stop' || this.fase === 'preparar') e.minhasRespostas = j.respostas;

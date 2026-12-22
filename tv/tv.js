@@ -19,7 +19,10 @@ let mudo = ler('stop-mudo') === true;
 const assistir = new URLSearchParams(location.search).get('sala'); // TV de uma sala aberta pelo celular
 function abrir(nova = false) {
   if (assistir) {
-    socket.emit('tv:assistir', { codigo: assistir }, (r) => {
+    socket.emit('tv:assistir', { codigo: assistir, senha: $('#tv-senha').value }, (r) => {
+      $('#tv-form').hidden = !r.precisaSenha;
+      $('#bt-comecar').hidden = !!r.precisaSenha;
+      if (r.precisaSenha) $('#tv-senha').focus();
       if (r.erro) { $('#capa p').textContent = r.erro; $('#capa').hidden = false; return; }
       enderecos = r.enderecos; buscarQR();
     });
@@ -37,7 +40,7 @@ function buscarQR() {
   const base = enderecos[indiceIP];
   if (!base) qr = null;
   else {
-    const { modules: m } = create(`${base}/jogar?sala=${assistir || ler('stop-tv').codigo}`, { errorCorrectionLevel: 'M' });
+    const { modules: m } = create(`${base}/jogar?sala=${assistir || ler('stop-tv').codigo}${e?.sala.convite ? `#c=${e.sala.convite}` : ''}`, { errorCorrectionLevel: 'M' });
     let d = '';
     for (let y = 0; y < m.size; y++) for (let x = 0; x < m.size; x++) if (m.get(y, x)) d += `M${x + 1} ${y + 1}h1v1h-1z`;
     qr = { base, svg: `<svg viewBox="0 0 ${m.size + 2} ${m.size + 2}" shape-rendering="crispEdges" role="img" aria-label="QR Code"><path fill="#fff" d="M0 0h${m.size + 2}v${m.size + 2}H0z"/><path fill="#16224d" d="${d}"/></svg>` };
@@ -116,8 +119,8 @@ const TELAS = {
       <div class="cartao"><h2>${qr ? 'Aponte a câmera' : 'Conecte a TV ao Wi-Fi'}</h2><div class="qr">${qr?.svg || ''}</div>
         <p>${qr ? `${qr.base.startsWith('https') ? 'Ou acesse' : 'Celular no mesmo Wi-Fi, ou acesse'}<br>${esc(qr.base.replace(/^https?:\/\//, ''))}/jogar` : 'O QR Code aparece aqui assim que a rede voltar.'}</p><div class="cod">${e.codigo}</div>
         ${enderecos.length > 1 ? `<button id="bt-ip">Celular não abre? Trocar endereço (${indiceIP + 1}/${enderecos.length})</button>` : ''}</div>
-      <div class="lado"><h1 class="fundo">${e.jogadores.length ? 'Quem está na roda' : 'Esperando a turma…'}</h1>
-        <div class="turma">${e.jogadores.map((j) => `<div class="${j.conectado ? '' : 'fora'}" data-j="${j.id}">${avatar(j, '8rem')}<b>${esc(j.nome)}</b><small>${j.anfitriao ? 'anfitrião' : ''}</small></div>`).join('')}${'<div><div class="vaga"></div></div>'.repeat(vagas)}</div>
+      <div class="lado"><h1 class="fundo">${e.sala.nome ? esc(e.sala.nome) : e.jogadores.length ? 'Quem está na roda' : 'Esperando a turma…'}</h1>
+        <div class="turma">${e.jogadores.map((j) => `<div class="${j.conectado ? '' : 'fora'}" data-j="${j.id}">${avatar(j, '8rem')}<b>${esc(j.nome)}</b><small>${j.anfitriao ? 'anfitrião' : e.config.distancia ? (j.pronto ? 'pronto!' : 'se arrumando…') : ''}</small></div>`).join('')}${'<div><div class="vaga"></div></div>'.repeat(vagas)}</div>
         <div class="regras"><p class="cats">${e.categorias.map((x) => `<span>${esc(x.nome)}</span>`).join('') || 'Nenhuma categoria escolhida'}</p>
         <p class="dica">${regras.join(', ')}. ${e.jogadores.length ? 'O anfitrião começa pelo celular.' : 'O primeiro a entrar comanda a partida.'}</p></div></div></div>`);
   },
@@ -215,6 +218,7 @@ $('#bt-comecar').onclick = () => {
   ligarSom(); som.entrou(); $('#capa').hidden = true;
   if (!local) document.documentElement.requestFullscreen?.().catch(() => {});
 };
+$('#tv-form').onsubmit = (ev) => { ev.preventDefault(); abrir(); };
 let certeza;
 $('#bt-nova').onclick = (ev) => {
   const b = ev.currentTarget;

@@ -14,12 +14,13 @@ let e = null; // último estado recebido
 let fim = null; // quando a fase acaba, no relógio deste celular
 let montada = ''; // qual tela está montada agora
 let entrando = false;
+let dedo = false; let pendente = false; // toque em andamento
 let juntando = null; // ids marcados para juntar, ou null
 
 // ---------- memória do celular ----------
 const guardar = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch { /* sem memória, segue */ } };
 const ler = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
-let salaDaUrl = (new URLSearchParams(location.search).get('sala') || '').toUpperCase().slice(0, 4);
+const salaDaUrl = (new URLSearchParams(location.search).get('sala') || '').toUpperCase().slice(0, 4);
 let vaga = ler('stop-vaga'); // { sala, segredo }
 const perfil = { nome: '', cor: Math.floor(Math.random() * 10), avatar: Math.floor(Math.random() * 10), ...ler('stop-perfil') };
 
@@ -41,49 +42,82 @@ socket.on('connect', async () => {
     if (!r.erro) { enviarRascunho(true); return; } // manda o que foi escrito enquanto estava sem sinal
     if (!socket.connected) return;
     esquecer();
-    if (!salaDaUrl || e === null) avisar(r.erro);
-    salaDaUrl = '';
+    avisar(r.erro);
   }
-  if (!e) mostrarEntrada();
+  if (!e && montada !== 'entrada') mostrarEntrada(); // reconectar não apaga o que está sendo digitado
 });
 socket.on('disconnect', () => { $('#conexao').hidden = false; });
 socket.on('estado', receber);
 socket.on('removido', () => { if (e) { esquecer(); mostrarEntrada(); avisar('Você saiu da sala.'); } });
 socket.on('encerrada', () => { esquecer(); mostrarEntrada(); avisar('A sala foi encerrada.'); });
-function esquecer() { salaDaUrl = ''; modo = ''; vaga = null; e = null; montada = ''; guardar('stop-vaga', null); }
+function esquecer() { alvo = null; modo = ''; try { history.replaceState(null, '', '/'); } catch { /* segue */ } vaga = null; e = null; montada = ''; guardar('stop-vaga', null); }
 
-// ---------- entrada ----------
-let modo = ''; // '' na página inicial, depois 'criar' ou 'entrar'
+// ---------- página inicial, lista e entrada ----------
+let modo = location.pathname === '/jogar' && !salaDaUrl ? 'codigo' : ''; // '' na inicial, 'criar' ou 'codigo'
+let alvo = salaDaUrl ? { codigo: salaDaUrl, convite: new URLSearchParams(location.hash.slice(1)).get('c') } : null; // sala escolhida
+let privada = false; // na criação
+let listando = null;
+const cadeado = '<svg viewBox="0 0 24 24" width="20" height="20" role="img" aria-label="Com senha"><path d="M7 11V8a5 5 0 0 1 10 0v3" fill="none" stroke="currentColor" stroke-width="2.4"/><rect x="4" y="11" width="16" height="10" rx="2.5" fill="currentColor"/></svg>';
+
 function mostrarInicio() {
   montada = 'inicio';
-  topo.hidden = true; pe.hidden = true;
-  tela.className = 'limpa meio';
+  topo.hidden = true;
+  tela.className = 'limpa';
   tela._html = null;
-  tela.innerHTML = `<div class="logo">STOP!</div><p style="font-size:22px">A adedonha de papel e caneta,<br>cada um no seu celular.</p>
-    <div class="turminha">${[0, 5, 4, 9].map((a, i) => avatar({ avatar: a, cor: [3, 1, 7, 5][i] }, '58px')).join('')}</div>
-    <button class="bt azul cheio" style="flex:none" data-modo="criar">Criar sala e chamar a turma</button>
-    <button class="bt cheio" style="flex:none" data-modo="entrar">Tenho um código</button>
-    <p class="apoio">Todo mundo na mesma sala?<br><a href="/tv">Abra o jogo na TV ou no computador</a></p>`;
+  tela.innerHTML = `<div class="abre"><div class="logo">STOP!</div><p>A adedonha de papel e caneta,<br>cada um no seu celular.</p></div>
+    <h2>Salas online</h2><div id="salas"><p class="apoio">Procurando salas…</p></div>
+    <p class="apoio rodinha">Todo mundo na mesma casa?<br><a href="/tv">Abra o jogo na TV ou no computador</a></p>`;
+  pe.hidden = false;
+  pintar(pe, '<button class="bt" data-modo="codigo">Tenho um código</button><button class="bt azul cheio" data-modo="criar">Criar sala</button>');
+  buscarSalas();
+  clearInterval(listando);
+  listando = setInterval(buscarSalas, 3000);
 }
+function buscarSalas() {
+  if (montada !== 'inicio') { clearInterval(listando); return; }
+  if (document.hidden) return;
+  socket.emit('salas', {}, (r) => {
+    if (r.erro || montada !== 'inicio' || dedo) return;
+    pintar($('#salas'), r.salas.length ? `<ul class="salas">${r.salas.map((x) => {
+      const cheia = x.jogadores >= x.maximo;
+      return `<li><button data-sala="${x.codigo}" data-privada="${x.privada ? 1 : ''}" data-nome="${esc(x.nome)}" ${cheia ? 'disabled' : ''}>
+        <span class="meio"><b>${x.privada ? cadeado : ''}${esc(x.nome)}</b><small>${x.jogando ? `Jogando, rodada ${x.rodada} de ${x.rodadas}` : 'Esperando jogadores'} · anfitrião ${esc(x.anfitriao)}</small></span>
+        <span class="lot">${cheia ? 'cheia' : `${x.jogadores}/${x.maximo}`}</span></button></li>`;
+    }).join('')}</ul>` : '<p class="vazia">Nenhuma sala aberta agora.<br>Crie a primeira e chame a turma!</p>');
+  });
+}
+
 function mostrarEntrada() {
-  if (!modo && !salaDaUrl && location.pathname === '/') return mostrarInicio();
+  if (!modo && !alvo) return mostrarInicio();
   montada = 'entrada';
   topo.hidden = true;
   tela.className = 'limpa';
   tela._html = null;
-  tela.innerHTML = `
-    <div style="text-align:center;margin:14px 0 22px"><div class="logo">STOP!</div>${salaDaUrl ? `<p style="font-size:22px;margin-top:10px">Você vai entrar na sala <b>${esc(salaDaUrl)}</b></p>` : ''}</div>
+  const criando = modo === 'criar';
+  const titulo = criando ? 'Criar sala' : alvo ? `Entrar em ${alvo.nome ? esc(alvo.nome) : `<span class="marca">${esc(alvo.codigo)}</span>`}` : 'Entrar com código';
+  tela.innerHTML = `<h1 style="margin-bottom:18px">${titulo}</h1>
     <form id="entrar">
-      <label class="campo" ${salaDaUrl || modo === 'criar' ? 'hidden' : ''}><span>Código da sala</span>
-        <input id="sala" class="codigo" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${esc(salaDaUrl)}"></label>
+      ${criando || alvo ? '' : `<label class="campo"><span>Código da sala</span>
+        <input id="sala" class="codigo" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>`}
+      ${alvo?.privada ? `<label class="campo"><span>Senha da sala</span>
+        <input id="senha" maxlength="12" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="go"></label>` : ''}
       <label class="campo"><span>Seu nome</span>
         <input id="nome" maxlength="14" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="go" value="${esc(perfil.nome)}"></label>
+      ${criando ? `<label class="campo"><span>Nome da sala (opcional)</span>
+        <input id="nome-sala" maxlength="24" autocomplete="off" autocapitalize="sentences" spellcheck="false" placeholder="Stop da família"></label>
+        <div class="opcao"><span>Quem pode entrar</span><div class="seg" id="tipo"></div><p class="apoio" id="tipo-dica" style="margin-top:6px"></p></div>
+        <label class="campo" id="caixa-senha" hidden><span>Senha da sala (4 a 12 letras ou números)</span>
+        <input id="senha" maxlength="12" autocomplete="off" autocapitalize="none" spellcheck="false"></label>` : ''}
       <p style="margin-bottom:6px">Sua figura</p><div class="grade5" id="avs"></div>
       <p style="margin-bottom:6px">Sua cor</p><div class="grade5" id="cores"></div>
     </form>`;
   const escolhas = () => {
     $('#avs').innerHTML = NOMES_AVATARES.map((n, i) => `<button type="button" data-av="${i}" aria-label="${n}" aria-pressed="${perfil.avatar === i}">${avatar({ avatar: i, cor: perfil.cor }, '44px')}</button>`).join('');
     $('#cores').innerHTML = CORES.map((c, i) => `<button type="button" data-cor="${i}" aria-label="Cor ${i + 1}" aria-pressed="${perfil.cor === i}"><span class="pingo" style="background:${c}"></span></button>`).join('');
+    if (!criando) return;
+    $('#tipo').innerHTML = `<button type="button" data-tipo="0" aria-pressed="${!privada}">Qualquer pessoa</button><button type="button" data-tipo="1" aria-pressed="${privada}">Só com senha</button>`;
+    $('#tipo-dica').textContent = privada ? 'Aparece na lista com cadeado. Quem recebe o seu convite entra sem digitar a senha.' : 'Aparece na lista e qualquer pessoa da internet pode entrar.';
+    $('#caixa-senha').hidden = !privada;
   };
   escolhas();
   $('#entrar').onclick = (ev) => {
@@ -91,26 +125,39 @@ function mostrarEntrada() {
     if (!b) return;
     if (b.dataset.av) perfil.avatar = +b.dataset.av;
     if (b.dataset.cor) perfil.cor = +b.dataset.cor;
+    if (b.dataset.tipo) { privada = b.dataset.tipo === '1'; escolhas(); if (privada) $('#senha').focus(); return; }
     escolhas();
   };
   $('#entrar').onsubmit = (ev) => { ev.preventDefault(); entrar(); };
   pe.hidden = false;
-  pintar(pe, `${modo ? '<button class="bt" data-modo="">Voltar</button>' : ''}<button class="bt azul cheio" data-a="entrar">${modo === 'criar' ? 'Criar sala' : 'Entrar no jogo'}</button>`);
+  pintar(pe, `<button class="bt" data-modo="">Voltar</button><button class="bt azul cheio" data-a="entrar">${criando ? 'Criar sala' : 'Entrar no jogo'}</button>`);
 }
+
+/** Identifica este celular só para o anfitrião poder barrar quem atrapalha. */
+let aparelho = ler('stop-aparelho');
+if (!aparelho) { aparelho = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join(''); guardar('stop-aparelho', aparelho); }
+
 async function entrar() {
   if (entrando) return;
-  entrando = true;
+  const criando = modo === 'criar';
   perfil.nome = $('#nome').value.trim();
-  let sala = $('#sala').value.trim().toUpperCase();
-  const r = await pedir(modo === 'criar' ? 'criar' : 'entrar', { sala, ...perfil });
+  if (!perfil.nome) { avisar('Escreva seu nome para entrar.'); $('#nome').focus(); return; }
+  const senha = $('#senha')?.value.trim() || '';
+  if (criando && privada && senha.length < 4) { avisar('Crie uma senha com pelo menos 4 letras ou números.'); $('#senha').focus(); return; }
+  entrando = true;
+  const codigo = alvo?.codigo || $('#sala')?.value.trim().toUpperCase();
+  const r = await pedir(criando ? 'criar' : 'entrar', criando
+    ? { ...perfil, nomeSala: $('#nome-sala').value, senha: privada ? senha : '' }
+    : { ...perfil, sala: codigo, senha, convite: alvo?.convite, aparelho });
   entrando = false;
   if (r.erro) {
-    // Link de sala que já acabou: mostra o campo para digitar outro código.
-    if (salaDaUrl && r.erro.startsWith('Sala não')) { salaDaUrl = ''; modo = 'entrar'; mostrarEntrada(); }
+    if (r.precisaSenha && !$('#senha')) { alvo = { ...alvo, codigo, privada: true, convite: null }; mostrarEntrada(); $('#senha').focus(); }
+    // Sala que já acabou: volta a pedir o código.
+    else if (alvo && r.erro.startsWith('Sala não')) { alvo = null; modo = 'codigo'; mostrarEntrada(); }
     return;
   }
-  sala = r.sala || sala;
-  // Recarregar a página ou copiar o endereço continua levando para esta sala.
+  const sala = r.sala || codigo;
+  // Recarregar a página continua levando para esta sala.
   try { history.replaceState(null, '', `/jogar?sala=${sala}`); } catch { /* segue */ }
   vaga = { sala, segredo: r.segredo };
   guardar('stop-vaga', vaga);
@@ -156,16 +203,16 @@ let trava = null;
 async function manterAcesa() {
   try { if (!trava && !document.hidden) { trava = await navigator.wakeLock?.request('screen'); trava?.addEventListener('release', () => { trava = null; }); } } catch { trava = null; }
 }
-const linkDaSala = () => `${location.origin}/jogar?sala=${e.codigo}`;
+const linkDaSala = () => `${location.origin}/jogar?sala=${e.codigo}${e.sala.convite ? `#c=${e.sala.convite}` : ''}`;
 async function convidar() {
   const texto = `Bora jogar Stop? Entra na sala ${e.codigo}:`;
   if (navigator.share) { try { await navigator.share({ title: 'Stop!', text: texto, url: linkDaSala() }); } catch { /* desistiu */ } return; }
   try { await navigator.clipboard.writeText(`${texto} ${linkDaSala()}`); avisar('Convite copiado! Cole na conversa.'); } catch { window.open(`https://wa.me/?text=${encodeURIComponent(`${texto} ${linkDaSala()}`)}`, '_blank', 'noopener'); }
 }
-const convite = () => (longe() ? `<div class="convite"><p>Código da sala</p><strong>${e.codigo}</strong><button class="bt verde" data-a="convidar">Convidar a turma</button><p class="apoio">Quer ver em uma TV? Abra <b>${esc(location.host)}/tv?sala=${e.codigo}</b></p></div>` : '');
+const convite = () => (longe() ? `<div class="convite"><p>${e.sala.privada ? `${cadeado} ` : ''}${esc(e.sala.nome) || 'Código da sala'}</p><strong>${e.codigo}</strong><button class="bt verde" data-a="convidar">Convidar a turma</button></div>` : '');
+const dicaTV = () => (longe() ? `<p class="apoio dica-tv">Quer ver em uma TV? Abra <b>${esc(location.host)}/tv?sala=${e.codigo}</b></p>` : '');
 const alto = () => `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/>${mudo ? '<path d="m17 9 5 6m0-6-5 6"/>' : '<path d="M17 8.5q3 3.5 0 7M19.5 6q5 6 0 12"/>'}</svg>`;
 
-let dedo = false; let pendente = false;
 document.addEventListener('pointerdown', () => { dedo = true; });
 for (const fim of ['pointerup', 'pointercancel']) document.addEventListener(fim, () => setTimeout(() => { dedo = false; if (pendente) { pendente = false; desenhar(); } }, 60));
 
@@ -190,6 +237,7 @@ function receber(novo) {
 function montar(nome, classe, html) {
   if (montada !== nome) {
     montada = nome;
+    $('#aviso').classList.remove('ver');
     tela.className = classe;
     tela._html = null;
     tela.scrollTop = 0;
@@ -219,16 +267,19 @@ const encerrar = '<button class="bt" data-a="encerrarEscrita">Encerrar rodada</b
 const FASES = {
   espera() {
     if (!mando()) {
-      montar('espera', 'limpa', `${convite()}<h1>Você está na sala!</h1><p class="apoio" style="margin:8px 0 4px">${esc(e.jogadores.find((x) => x.anfitriao)?.nome)} vai começar a partida.</p>
-        <h2>Jogadores</h2>${gente()}<h2>Categorias (${e.categorias.length})</h2><p>${e.categorias.map((c) => esc(c.nome)).join(', ') || 'Nenhuma ainda'}</p>`);
-      return rodape(reacoes());
+      const chefe = esc(e.jogadores.find((x) => x.anfitriao)?.nome);
+      montar('espera', 'limpa', `${convite()}${longe() ? '' : '<h1>Você está na sala!</h1>'}<p class="apoio" style="margin:8px 0 4px">${longe() && !eu().pronto ? `Toque em Estou pronto. ${chefe} começa a partida.` : `Esperando ${chefe} começar a partida.`}</p>
+        ${longe() ? contagem() : '<h2>Jogadores</h2>'}${gente()}<h2>Categorias (${e.categorias.length})</h2><p>${e.categorias.map((c) => esc(c.nome)).join(', ') || 'Nenhuma ainda'}</p>${dicaTV()}`);
+      return rodape(longe() ? `${reacoes()}<button class="bt ${eu().pronto ? '' : 'verde'} cheio" data-lobby="${eu().pronto ? '' : 1}">${eu().pronto ? 'Pronto! Tocar para desfazer' : 'Estou pronto'}</button>` : '');
     }
     if (montada !== 'anfitriao') {
       montar('anfitriao', 'limpa');
-      tela.innerHTML = `<h1>Você é o anfitrião</h1><p class="apoio" style="margin:6px 0 14px">Escolha como vai ser o Stop de hoje.</p>
-        <div id="c-convite"></div><div id="c-gente"></div><div id="c-cats"></div>
+      tela.innerHTML = `<div class="so-tv"><h1>Você é o anfitrião</h1><p class="apoio" style="margin:6px 0 14px">Escolha como vai ser o Stop de hoje.</p></div>
+        <div class="seg abas" id="c-abas"></div>
+        <div id="c-lobby"><div id="c-convite"></div><div id="c-gente"></div><div id="c-acesso"></div></div>
+        <div id="c-regras"><div id="c-cats"></div>
         <form class="nova" id="c-nova"><input maxlength="24" placeholder="Criar categoria" aria-label="Criar categoria" autocomplete="off" enterkeyhint="done"><button class="bt">Criar</button></form>
-        <div id="c-ops"></div>`;
+        <div id="c-ops"></div></div>`;
       $('#c-nova').onsubmit = async (ev) => {
         ev.preventDefault();
         const campo = $('#c-nova input');
@@ -237,7 +288,15 @@ const FASES = {
       };
     }
     pintar($('#c-convite'), convite());
-    pintar($('#c-gente'), `<h2>Jogadores</h2>${gente(true)}`);
+    // À distância o lobby e as regras ficam em abas; na frente da TV, tudo em uma página só.
+    $('.so-tv').hidden = longe();
+    $('#c-abas').hidden = !longe();
+    $('#c-lobby').hidden = longe() && aba !== 'lobby';
+    $('#c-regras').hidden = longe() && aba !== 'regras';
+    pintar($('#c-abas'), `<button data-aba="lobby" aria-pressed="${aba === 'lobby'}">Lobby</button><button data-aba="regras" aria-pressed="${aba === 'regras'}">Categorias e regras</button>`);
+    pintar($('#c-gente'), `${longe() ? contagem() : '<h2>Jogadores</h2>'}${gente(true)}`);
+    pintar($('#c-acesso'), e.sala.online ? `<h2>Quem pode entrar</h2><p>${e.sala.privada ? `Só com senha: <b class="marca">${esc(e.sala.senha)}</b>` : 'Qualquer pessoa da internet.'}</p>
+      <div class="atalhos"><button data-a="mudarSenha">${e.sala.privada ? 'Trocar a senha' : 'Colocar senha'}</button>${e.sala.privada ? '<button data-a="tirarSenha">Deixar aberta</button>' : ''}</div>${dicaTV()}` : dicaTV());
     const ligada = (id) => e.config.categorias.includes(id);
     const chip = (c) => `<button class="chip" data-cat="${c.id}" aria-pressed="${ligada(c.id)}">${esc(c.nome)}</button>`;
     pintar($('#c-cats'), `<h2>Categorias: ${e.categorias.length} ligadas</h2><p class="apoio">Toque para ligar ou desligar.</p>
@@ -246,6 +305,8 @@ const FASES = {
       ${e.config.proprias.length ? `<h2>Criadas por você</h2><div class="chips">${e.config.proprias.map((c) => `${chip(c)}<button class="chip" data-apagar="${c.id}" aria-label="Apagar ${esc(c.nome)}">✗</button>`).join('')}</div>` : ''}`);
     pintar($('#c-ops'), `<h2>Regras</h2>${OPCOES.map((o) => `<div class="opcao"><span>${o.nome}</span><div class="seg">${o.valores.map(([v, n], i) => `<button data-op="${o.id}" data-i="${i}" aria-pressed="${e.config[o.id] === v}">${n}</button>`).join('')}</div></div>`).join('')}`);
     const falta = e.categorias.length < MIN_CATEGORIAS;
+    const esperando = longe() ? e.jogadores.filter((x) => x.conectado && !x.anfitriao && !x.pronto).length : 0;
+    if (!falta && esperando) return rodape(`<button class="bt azul cheio" disabled>${esperando === 1 ? 'Falta 1 jogador ficar pronto' : `Faltam ${esperando} jogadores ficarem prontos`}</button><button class="sair" data-a="forcar">Começar já</button>`);
     rodape(`<button class="bt azul cheio" data-a="comecar" ${falta ? 'disabled' : ''}>${falta ? `Escolha pelo menos ${MIN_CATEGORIAS} categorias` : e.jogadores.length < 2 ? 'Treinar sozinho' : 'Começar partida'}</button>`);
   },
 
@@ -380,8 +441,10 @@ function sortear(passado) {
   if (c && c.textContent !== letra) c.textContent = letra;
 }
 
+let aba = 'lobby';
+const contagem = () => { const p = e.jogadores.filter((x) => x.anfitriao || x.pronto).length; return `<h2>Jogadores: ${e.jogadores.length} de 10 · ${p} pronto${p === 1 ? '' : 's'}</h2>`; };
 function gente(comRemover) {
-  return `<ul class="gente">${e.jogadores.map((j) => `<li class="${j.conectado ? '' : 'fora'}">${avatar(j, '40px')}<b>${esc(j.nome)}</b><span class="apoio">${j.anfitriao ? 'anfitrião' : j.conectado ? '' : 'caiu'}</span>${comRemover && !j.anfitriao ? `<button class="sair" data-remover="${j.id}">Tirar</button>` : ''}</li>`).join('')}</ul>`;
+  return `<ul class="gente">${e.jogadores.map((j) => `<li class="${j.conectado ? '' : 'fora'}">${avatar(j, '40px')}<b>${esc(j.nome)}</b><span class="${longe() && j.pronto && j.conectado && !j.anfitriao ? 'ok' : 'apoio'}">${j.anfitriao ? 'anfitrião' : !j.conectado ? 'caiu' : longe() ? (j.pronto ? '✓ pronto' : 'aguardando') : ''}</span>${comRemover && !j.anfitriao ? `<button class="sair" data-remover="${j.id}">Tirar</button>` : ''}</li>`).join('')}</ul>`;
 }
 
 // ---------- escrita ----------
@@ -419,7 +482,13 @@ document.addEventListener('click', async (ev) => {
   const b = ev.target.closest('button, input[type=checkbox]');
   if (!b) return;
   const d = b.dataset;
-  if (d.modo !== undefined) { modo = d.modo; mostrarEntrada(); }
+  if (d.modo !== undefined) { modo = d.modo; alvo = null; mostrarEntrada(); }
+  else if (d.sala) { alvo = { codigo: d.sala, nome: d.nome, privada: !!d.privada }; mostrarEntrada(); }
+  else if (d.aba) { aba = d.aba; tela.scrollTop = 0; desenhar(); }
+  else if (d.lobby !== undefined) pedir('lobby', { pronto: d.lobby === '1' });
+  else if (d.a === 'forcar') { if (confirm('Começar sem esperar todo mundo ficar pronto?')) pedir('comecar', { forcar: true }); }
+  else if (d.a === 'mudarSenha') { const nova = prompt('Nova senha (4 a 12 letras ou números)', ''); if (nova?.trim()) pedir('identificar', { senha: nova }); }
+  else if (d.a === 'tirarSenha') { if (confirm('Qualquer pessoa da internet vai poder entrar. Continuar?')) pedir('identificar', { senha: '' }); }
   else if (d.reagir) pedir('reagir', { i: +d.reagir });
   else if (d.a === 'convidar') convidar();
   else if (d.a === 'som') { mudo = !mudo; guardar('stop-mudo', mudo); definirMudo(mudo); desenhar(); }
@@ -431,7 +500,7 @@ document.addEventListener('click', async (ev) => {
   else if (d.contesta) pedir('contestar', { alvo: d.contesta });
   else if (d.voto) pedir('votar', { anular: d.voto === '1' });
   else if (d.junta) juntando = b.checked ? [...juntando, d.junta] : juntando.filter((x) => x !== d.junta);
-  else if (d.remover) { if (confirm(`Tirar ${quem(d.remover)?.nome} da sala?`)) pedir('remover', { id: d.remover }); }
+  else if (d.remover) { if (confirm(`Tirar ${quem(d.remover)?.nome} da sala?${e.sala.online ? ' Não vai poder voltar.' : ''}`)) pedir('remover', { id: d.remover }); }
   else if (d.a === 'entrar') entrar();
   else if (d.a === 'sair') { if (confirm('Sair da sala?')) pedir('sair'); }
   else if (d.a === 'stop') { clearTimeout(envio); socket.emit('stop', { respostas: minhasRespostas() }, (r) => { if (r?.erro && e.fase === 'escrita') avisar(r.erro); }); }

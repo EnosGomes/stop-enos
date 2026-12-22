@@ -140,3 +140,28 @@ footer { flex-wrap: wrap; }
 .premios { list-style: none; padding: 0; display: grid; gap: 8px; }
 .premios li { background: var(--marca); padding: 10px 14px; }
 .premios b { display: block; font: 400 22px/1.1 var(--titulo); color: var(--vermelha); }
+
+/* página inicial e lobby */
+.abre { text-align: center; margin: 10px 0 20px; font-size: 21px; }
+.abre .logo { margin-bottom: 14px; }
+.rodinha { text-align: center; margin-top: 26px; }
+.salas { list-style: none; padding: 0; display: grid; gap: 10px; }
+.salas button { width: 100%; min-height: 70px; padding: 10px 14px; border: 2.5px solid var(--tinta); border-radius: 14px; background: #fff; display: flex; align-items: center; gap: 12px; text-align: left; }
+.salas button:disabled { opacity: .55; }
+.salas .meio { flex: 1; min-width: 0; }
+.salas b { display: flex; align-items: center; gap: 6px; font: 400 25px/1.15 var(--titulo); overflow-wrap: anywhere; }
+.salas b svg, .convite p svg { flex: none; color: var(--vermelha); }
+.convite p svg { vertical-align: -3px; }
+.salas small { display: block; font-size: 16px; color: #4d5775; line-height: 1.25; }
+.salas .lot { font: 400 25px/1 var(--titulo); color: var(--caneta); }
+.vazia { text-align: center; border: 2.5px dashed #9aa6c4; border-radius: 14px; padding: 26px 14px; font-size: 20px; }
+.abas { margin-bottom: 18px; }
+.gente .ok { color: var(--certo); font-size: 20px; }
+footer .sair { width: 100%; min-height: 44px; }
+
+.convite { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 0 14px; padding: 10px 14px; text-align: left; }
+.convite p { grid-column: 1 / -1; font-size: 21px; overflow-wrap: anywhere; }
+.convite strong { font-size: 46px; }
+.convite .bt { margin: 4px 0; font-size: 20px; padding: 6px 8px; }
+.dica-tv { margin-top: 22px; font-size: 17px; overflow-wrap: anywhere; }
+.dica-tv b { font-weight: 400; color: var(--tinta); }

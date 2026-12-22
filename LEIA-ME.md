@@ -4,9 +4,9 @@ A TV mostra o jogo e cada pessoa escreve no próprio celular. De 2 a 10 jogadore
 
 ## Jogar online, cada um na sua casa
 
-1. Abra o endereço do jogo no celular e toque em **Criar sala e chamar a turma**.
-2. Toque em **Convidar a turma** e mande o link pelo WhatsApp.
-3. Quem recebe toca no link, escolhe um nome e entra. O anfitrião começa a partida.
+1. Abra o endereço do jogo no celular. A página inicial mostra as **salas online**; as com cadeado pedem senha.
+2. Toque em **Criar sala**, escolha se entra **qualquer pessoa** ou **só com senha** e mande o convite pelo WhatsApp. Quem recebe o convite não precisa digitar a senha.
+3. No lobby, cada um toca em **Estou pronto**. Quando todos estiverem prontos, o anfitrião começa a partida.
 
 Tudo aparece no próprio celular. Quem quiser ver em uma TV ou computador abre `/tv?sala=CÓDIGO`.
 

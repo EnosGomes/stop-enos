@@ -1,8 +1,13 @@
 import { $, esc, pintar, SITUACOES, minutos } from '/comum/util.js';
+import { conectar, enderecoWS } from '/comum/conexao.js';
+import { create } from '/comum/qr.js';
+import { momento } from '/comum/sorteio.js';
+import { REACOES } from '/regras/reacoes.js';
 import { avatar, maos } from '/comum/desenhos.js';
 import { som, falar, ligarSom, definirMudo } from '/comum/sons.js';
 
-const socket = io();
+const local = window.motorLocal; // só existe no app da TV
+const socket = conectar(local ? { local } : { url: enderecoWS() });
 const tela = $('#tela');
 let e = null; let fim = null; let fimVoto = null; let qr = null; let indiceIP = 0; let enderecos = [];
 let marcou = {}; // o que já tocou nesta fase
@@ -11,9 +16,17 @@ const guardar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } 
 let mudo = ler('stop-mudo') === true;
 
 // ---------- conexão ----------
+const assistir = new URLSearchParams(location.search).get('sala'); // TV de uma sala aberta pelo celular
 function abrir(nova = false) {
+  if (assistir) {
+    socket.emit('tv:assistir', { codigo: assistir }, (r) => {
+      if (r.erro) { $('#capa p').textContent = r.erro; $('#capa').hidden = false; return; }
+      enderecos = r.enderecos; buscarQR();
+    });
+    return;
+  }
   socket.emit('tv:abrir', { ...ler('stop-tv'), nova }, async (r) => {
-    if (r.erro) return;
+    if (r.erro) { $('#capa p').textContent = r.erro; $('#capa').hidden = false; return; }
     guardar('stop-tv', { codigo: r.codigo, segredo: r.segredo });
     enderecos = r.enderecos;
     indiceIP = Math.min(indiceIP, enderecos.length - 1);
@@ -21,11 +34,36 @@ function abrir(nova = false) {
   });
 }
 function buscarQR() {
-  socket.emit('tv:qr', { indice: indiceIP }, (r) => { if (!r.erro) { qr = r; if (e) desenhar(); } });
+  const base = enderecos[indiceIP];
+  if (!base) qr = null;
+  else {
+    const { modules: m } = create(`${base}/jogar?sala=${assistir || ler('stop-tv').codigo}`, { errorCorrectionLevel: 'M' });
+    let d = '';
+    for (let y = 0; y < m.size; y++) for (let x = 0; x < m.size; x++) if (m.get(y, x)) d += `M${x + 1} ${y + 1}h1v1h-1z`;
+    qr = { base, svg: `<svg viewBox="0 0 ${m.size + 2} ${m.size + 2}" shape-rendering="crispEdges" role="img" aria-label="QR Code"><path fill="#fff" d="M0 0h${m.size + 2}v${m.size + 2}H0z"/><path fill="#16224d" d="${d}"/></svg>` };
+  }
+  if (e) desenhar();
 }
+// O Wi-Fi pode conectar ou trocar de endereço com a sala já aberta.
+setInterval(() => {
+  if (!socket.connected || (e?.fase !== 'espera' && qr)) return;
+  socket.emit('tv:enderecos', {}, (r) => {
+    if (r.erro || r.enderecos.join() === enderecos.join()) return;
+    enderecos = r.enderecos; indiceIP = 0; buscarQR();
+  });
+}, 4000);
 socket.on('connect', () => { $('#conexao').hidden = true; abrir(); });
 socket.on('disconnect', () => { $('#conexao').hidden = false; });
 socket.on('encerrada', () => abrir());
+socket.on('reacao', ({ id, i }) => {
+  if (!e) return;
+  const b = document.createElement('div');
+  b.className = 'reacao';
+  b.style.left = `${15 + Math.random() * 60}%`;
+  b.innerHTML = `${avatar(quem(id), '6rem')}<span>${esc(REACOES[i])}</span>`;
+  document.body.append(b);
+  setTimeout(() => b.remove(), 2600);
+});
 socket.on('estado', (novo) => {
   const antes = e;
   e = novo;
@@ -62,7 +100,7 @@ const quem = (id) => e.jogadores.find((j) => j.id === id) || { nome: '?', cor: 0
 const circulada = (l) => `<div class="circulada">${l}<svg viewBox="0 0 300 260" preserveAspectRatio="none"><path vector-effect="non-scaling-stroke" d="M210 22C120-8 14 40 12 132c-2 88 92 118 168 108 78-10 116-62 108-124C280 48 196 8 96 26"/></svg></div>`;
 
 function desenhar() {
-  $('#bt-nova').hidden = e.fase !== 'espera' && e.fase !== 'final';
+  $('#bt-nova').hidden = !!assistir || e.fase !== 'espera' && e.fase !== 'final';
   $('#rodada').textContent = e.rodada ? `Rodada ${e.rodada} de ${e.config.rodadas}` : '';
   pintar($('#sala'), e.fase === 'espera' || !qr ? '' : `Entre em ${esc(qr.base.replace(/^https?:\/\//, ''))}/jogar · sala <b>${e.codigo}</b>`);
   TELAS[e.fase]();
@@ -75,8 +113,8 @@ const TELAS = {
     const vagas = Math.max(0, (e.jogadores.length > 5 ? 10 : 5) - e.jogadores.length);
     const regras = [`${c.rodadas} rodadas`, c.tempo ? `${minutos(c.tempo * 1000)} por rodada` : 'sem limite de tempo', c.sorteio === 'dedos' ? 'letra na adedonha' : 'letra na roleta', c.tempoStop ? `${c.tempoStop} s depois do STOP` : 'STOP trava na hora'];
     pintar(tela, `<div class="espera">
-      <div class="cartao"><h2>Aponte a câmera</h2><div class="qr">${qr?.svg || ''}</div>
-        <p>ou acesse<br>${esc(qr ? `${qr.base.replace(/^https?:\/\//, '')}/jogar` : '')}</p><div class="cod">${e.codigo}</div>
+      <div class="cartao"><h2>${qr ? 'Aponte a câmera' : 'Conecte a TV ao Wi-Fi'}</h2><div class="qr">${qr?.svg || ''}</div>
+        <p>${qr ? `${qr.base.startsWith('https') ? 'Ou acesse' : 'Celular no mesmo Wi-Fi, ou acesse'}<br>${esc(qr.base.replace(/^https?:\/\//, ''))}/jogar` : 'O QR Code aparece aqui assim que a rede voltar.'}</p><div class="cod">${e.codigo}</div>
         ${enderecos.length > 1 ? `<button id="bt-ip">Celular não abre? Trocar endereço (${indiceIP + 1}/${enderecos.length})</button>` : ''}</div>
       <div class="lado"><h1 class="fundo">${e.jogadores.length ? 'Quem está na roda' : 'Esperando a turma…'}</h1>
         <div class="turma">${e.jogadores.map((j) => `<div class="${j.conectado ? '' : 'fora'}" data-j="${j.id}">${avatar(j, '8rem')}<b>${esc(j.nome)}</b><small>${j.anfitriao ? 'anfitrião' : ''}</small></div>`).join('')}${'<div><div class="vaga"></div></div>'.repeat(vagas)}</div>
@@ -112,7 +150,7 @@ const TELAS = {
   },
   placar() {
     const l = e.placar.linhas;
-    const nova = pintar(tela, `<h1 class="fundo">Placar</h1><div class="placar">${l.map((x) => `<div class="p" data-p="${x.id}"><span class="pos ${x.posicao === 1 ? 'um' : ''}">${x.posicao}º</span>${avatar(quem(x.id), '3.6rem')}<span class="nome">${esc(quem(x.id).nome)}</span><span class="g">+${x.ganho}</span><span class="t">${quem(x.id).pontos}</span></div>`).join('')}</div>`);
+    const nova = pintar(tela, `<h1 class="fundo">Placar</h1><div class="placar">${l.map((x) => `<div class="p ${x.posicao === 1 ? 'um' : ''}" data-p="${x.id}"><span class="pos">${x.posicao}º</span>${avatar(quem(x.id), '3.6rem')}<span class="nome">${esc(quem(x.id).nome)}</span><span class="g">+${x.ganho}</span><span class="t">${quem(x.id).pontos}</span></div>`).join('')}</div>`);
     const por = (campo) => l.forEach((x, i) => { const el = $(`[data-p="${x.id}"]`); if (el) el.style.transform = `translateY(${(campo ? x.ordemAntes : i) * 4.8}rem)`; });
     if (nova && !marcou.placar) { marcou.placar = true; por(true); setTimeout(() => { por(false); som.ponto(); }, 1100); } else if (nova) por(false);
   },
@@ -129,12 +167,7 @@ const TELAS = {
 // ---------- animações com relógio ----------
 function sorteio(passado) {
   const s = e.sorteio;
-  const dedos = s.modo === 'dedos';
-  const vistas = dedos ? Math.min(s.maos.length, Math.floor(passado / (s.tMaos * 0.6 / s.maos.length)) + 1) : 0;
-  const somou = !dedos || passado > s.tMaos * 0.75;
-  const passo = Math.max(0, Math.min(s.passos, Math.floor((passado - s.tMaos) / (s.tPasso || 1)) + 1));
-  const acabou = s.passos > 0 && passado > s.tMaos + s.tPasso * s.passos + 250;
-  const atual = passo ? (passo - 1) % s.letras.length : -1;
+  const { dedos, vistas, somou, passo, atual, acabou } = momento(s, passado);
   if (vistas > (marcou.maos || 0)) { marcou.maos = vistas; som.mao(vistas); }
   if (passo > (marcou.passo || 0)) { marcou.passo = passo; som.passo(passo); }
   if (acabou && !marcou.letra) { marcou.letra = true; som.letra(); falar(`Letra ${s.letras[atual]}`); }
@@ -180,7 +213,7 @@ mostrarSom();
 $('#bt-som').onclick = () => { mudo = !mudo; guardar('stop-mudo', mudo); mostrarSom(); };
 $('#bt-comecar').onclick = () => {
   ligarSom(); som.entrou(); $('#capa').hidden = true;
-  document.documentElement.requestFullscreen?.().catch(() => {});
+  if (!local) document.documentElement.requestFullscreen?.().catch(() => {});
 };
 let certeza;
 $('#bt-nova').onclick = (ev) => {

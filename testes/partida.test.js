@@ -1,14 +1,17 @@
 import test, { afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { io } from 'socket.io-client';
+import { WebSocket } from 'ws';
+import { conectar } from '../comum/conexao.js';
+import { Central } from '../servidor/central.js';
 import { criarServidor } from '../servidor/index.js';
 
+globalThis.WebSocket = WebSocket;
 const ESCALA = 0.04;
 const espera = async (cond, oque, limite = 15000) => {
   const ate = Date.now() + limite;
   while (!cond()) { if (Date.now() > ate) throw new Error(`Demorou demais: ${oque}`); await new Promise((r) => setTimeout(r, 4)); }
 };
-const pedir = (s, ev, d = {}) => new Promise((ok) => s.emit(ev, d, ok));
+const pedir = (s, ev, d = {}) => new Promise((ok) => { const ir = () => s.emit(ev, d, ok); if (s.connected) ir(); else s.on('connect', ir); });
 
 const abertas = [];
 afterEach(async () => { for (const p of abertas.splice(0)) await p.fim(); });
@@ -16,9 +19,9 @@ afterEach(async () => { for (const p of abertas.splice(0)) await p.fim(); });
 async function montar(n, config = [], escala = ESCALA) {
   const jogo = criarServidor({ porta: 0, escala });
   await jogo.ligar();
-  const url = `http://localhost:${jogo.servidor.address().port}`;
+  const url = `ws://localhost:${jogo.servidor.address().port}/ws`;
   const abertos = [];
-  const ligar = () => { const s = io(url, { forceNew: true, transports: ['websocket'] }); abertos.push(s); s.on('estado', (e) => { s.e = e; }); return s; };
+  const ligar = () => { const s = conectar({ url }); abertos.push(s); s.on('estado', (e) => { s.e = e; }); return s; };
   const tv = ligar();
   const { codigo, segredo } = await pedir(tv, 'tv:abrir');
   const sala = jogo.salas.get(codigo);
@@ -174,6 +177,48 @@ test('entradas estranhas não derrubam o servidor', async () => {
   assert.equal(p.sala.listaCategorias().length, 1);
   for (let i = 2; i <= 10; i++) { const s = p.ligar(); assert.ok(!(await pedir(s, 'entrar', { sala: codigo, nome: `N${i}`, cor: 0, avatar: 0 })).erro); }
   assert.ok((await pedir(p.ligar(), 'entrar', { sala: codigo, nome: 'Onze' })).erro, 'sala cheia');
+});
+
+test('servidor cheio recusa sala nova sem derrubar as outras', async () => {
+  const p = await montar(1);
+  p.jogo.central.maxSalas = 1;
+  assert.ok((await pedir(p.ligar(), 'tv:abrir')).erro);
+  assert.equal(p.jogo.salas.size, 1);
+});
+
+test('sala online: criada pelo celular, sem TV, com sorteio no próprio celular', async () => {
+  const p = await montar(0);
+  const a = p.ligar();
+  assert.ok((await pedir(a, 'criar', { nome: ' ' })).erro);
+  const r = await pedir(a, 'criar', { nome: 'Ana', cor: 1, avatar: 1 });
+  assert.match(r.sala, /^[A-Z]{4}$/);
+  const b = p.ligar();
+  assert.ok(!(await pedir(b, 'entrar', { sala: r.sala, nome: 'Beto', cor: 1, avatar: 1 })).erro);
+  const tv = p.ligar();
+  assert.equal((await pedir(tv, 'tv:assistir', { codigo: r.sala })).segredo, undefined, 'TV convidada não vira dona da sala');
+  let reacao = null;
+  b.on('reacao', (x) => { reacao = x; });
+  await pedir(a, 'reagir', { i: 0 });
+  assert.ok((await pedir(a, 'reagir', { i: 99 })).erro);
+  await espera(() => reacao, 'reação');
+  await pedir(a, 'comecar');
+  await dedosDeTodos([a, b], 4);
+  await espera(() => a.e.fase === 'sorteio', 'sorteio');
+  assert.equal(a.e.sorteio.passos, 8);
+  await espera(() => tv.e.fase === 'escrita', 'tv acompanha');
+});
+
+test('internet: limita salas novas e pedidos do mesmo visitante', () => {
+  const c = new Central({ bases: () => [] });
+  const respostas = [];
+  for (let i = 0; i < 12; i++) c.conectar((t) => respostas.push(JSON.parse(t)), '1.2.3.4').receber('{"e":"criar","d":{"nome":"X"},"n":1}');
+  assert.equal(c.salas.size, 8);
+  assert.equal(respostas.filter((r) => r.d?.erro).length, 4);
+  let n = 0;
+  const x = c.conectar(() => { n += 1; }, '5.6.7.8');
+  for (let i = 0; i < 500; i++) x.receber('{"e":"oi"}');
+  assert.ok(n <= 60);
+  c.desligar();
 });
 
 test('todos com zero dedos repete o sorteio', async () => {

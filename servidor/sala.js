@@ -1,4 +1,4 @@
-import { randomBytes, randomInt } from 'node:crypto';
+import { segredo, inteiro as randomInt } from './sorte.js';
 import { CATALOGO, MIN_CATEGORIAS, MAX_CATEGORIAS, MAX_PROPRIAS } from '../regras/categorias.js';
 import { OPCOES, configPadrao } from '../regras/opcoes.js';
 import { letrasDisponiveis, contarAte } from '../regras/letras.js';
@@ -10,12 +10,11 @@ export const CORES = 10;
 export const AVATARES = 10;
 
 const T = {
-  dedos: 8000, preparar: 3600, telaStop: 2800, folga: 300,
+  dedos: 8000, preparar: 3600, telaStop: 2800, folga: 300, folgaLonge: 900,
   conferencia: 20000, conferenciaVazia: 4000, voto: 15000, resultadoVoto: 2500,
   placar: 15000, anfitriao: 30000,
 };
 
-const segredo = () => randomBytes(16).toString('hex');
 const erro = (m) => ({ erro: m });
 
 export class Sala {
@@ -286,7 +285,7 @@ export class Sala {
     if (!respostas || typeof respostas !== 'object') return erro('Pedido inválido.');
     const j = this.jogadores.get(id);
     for (const c of this.config.categorias) {
-      if (Object.hasOwn(respostas, c)) j.respostas[c] = limparEntrada(respostas[c], MAX_RESPOSTA);
+      if (Object.prototype.hasOwnProperty.call(respostas, c)) j.respostas[c] = limparEntrada(respostas[c], MAX_RESPOSTA);
     }
     if (this.fase === 'escrita') this.avisar(true);
     return {};
@@ -320,7 +319,7 @@ export class Sala {
     // Depois de travar a tela, uma folga curta recebe o que ainda está no ar.
     const travar = () => {
       this.stop.escrevendo = false;
-      this.agendar('trava', T.folga, () => { this.stop.fechado = true; });
+      this.agendar('trava', this.config.distancia ? T.folgaLonge : T.folga, () => { this.stop.fechado = true; });
       this.avisar();
     };
     this.mudarFase('stop', extra + T.telaStop, () => this.iniciarConferencia());
@@ -557,6 +556,8 @@ export class Sala {
     const e = this.estado();
     e.eu = id;
     e.meusDedos = j.dedos;
+    // Sem TV por perto, o próprio celular mostra o sorteio.
+    if (this.fase === 'sorteio' && this.config.distancia) e.sorteio = this.sorteio;
     if (this.fase === 'escrita' || this.fase === 'stop' || this.fase === 'preparar') e.minhasRespostas = j.respostas;
     if (e.conferencia?.votacao) e.conferencia.votacao.possoVotar = this.podeVotar(id);
     return e;

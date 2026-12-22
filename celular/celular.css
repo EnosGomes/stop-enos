@@ -101,3 +101,42 @@ input:focus-visible, button:focus-visible { outline: 3px solid var(--marca); out
 #aviso { position: fixed; left: 50%; top: 74px; transform: translate(-50%, -20px); background: var(--tinta); color: #fff; padding: 12px 18px; border-radius: 12px; font-size: 19px; width: max-content; max-width: 88vw; opacity: 0; pointer-events: none; transition: .2s; z-index: 5; }
 #aviso.ver { opacity: 1; transform: translate(-50%, 0); }
 #conexao { position: fixed; inset: auto 0 0; background: var(--marca); padding: 12px; text-align: center; font-size: 19px; z-index: 6; }
+
+/* jogo à distância */
+a { color: var(--caneta); display: inline-block; padding: 12px 0; }
+.turminha { display: flex; gap: 12px; margin: 6px 0 10px; }
+.meio > .bt.cheio { max-width: 380px; }
+.convite { background: #fff; border: 2.5px solid var(--tinta); border-radius: 14px; padding: 14px; text-align: center; margin-bottom: 20px; }
+.convite strong { display: block; font: 400 58px/1.1 var(--titulo); color: var(--vermelha); letter-spacing: .14em; margin-right: -.14em; }
+.convite .bt { width: 100%; margin: 8px 0; }
+.convite .apoio { font-size: 17px; overflow-wrap: anywhere; }
+.convite b { font-weight: 400; color: var(--tinta); }
+footer { flex-wrap: wrap; }
+.reacoes { width: 100%; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -14px; padding: 0 14px; width: calc(100% + 28px); }
+.reacoes::-webkit-scrollbar { display: none; }
+.reacoes button { flex: none; min-height: 48px; padding: 4px 14px; border-radius: 24px; background: var(--marca); font-size: 18px; }
+.reacoes button:active { transform: scale(.92); }
+.reacao { position: fixed; bottom: 150px; z-index: 4; display: flex; align-items: center; gap: 8px; background: var(--marca); border: 2px solid var(--tinta); border-radius: 14px; padding: 6px 14px; font: 400 25px/1 var(--titulo); pointer-events: none; animation: flutua 2.6s ease-out both; }
+@keyframes flutua { 0% { transform: translateY(50px) scale(.4); opacity: 0; } 12% { transform: none; opacity: 1; } 75% { opacity: 1; } 100% { transform: translateY(-140px); opacity: 0; } }
+.mesa { list-style: none; padding: 0; width: 100%; display: grid; gap: 6px; }
+.mesa li { display: grid; grid-template-columns: 96px 1fr 44px; align-items: center; gap: 12px; text-align: left; font-size: 21px; }
+.mesa .maos { height: 56px; align-items: center; gap: 3px; }
+.mesa span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mesa strong { font: 400 34px/1 var(--titulo); color: var(--vermelha); text-align: right; }
+.mesa.cheia { grid-template-columns: 1fr 1fr; gap: 6px 16px; }
+.mesa.cheia li { grid-template-columns: 58px 1fr 30px; gap: 6px; font-size: 17px; }
+.mesa.cheia .maos { height: 36px; }
+.mesa.cheia .maos .av { width: 34px !important; height: 34px !important; }
+.mesa.cheia strong { font-size: 26px; }
+.corre { font: 400 110px/1 var(--titulo); height: 110px; color: var(--vermelha); }
+.ranking { list-style: none; padding: 0; width: 100%; }
+.ranking li { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 4px 8px; border-bottom: 1.5px solid var(--pauta); text-align: left; }
+.ranking .eu { background: #fff3b0; }
+.ranking b { font-weight: 400; flex: 1; min-width: 0; font-size: 22px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ranking .pts { font: 400 27px/1 var(--titulo); min-width: 34px; }
+.ranking .ganho { color: var(--certo); font-size: 20px; }
+.campeao { text-align: center; margin-bottom: 14px; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.campeao h1 { width: 100%; color: var(--vermelha); }
+.premios { list-style: none; padding: 0; display: grid; gap: 8px; }
+.premios li { background: var(--marca); padding: 10px 14px; }
+.premios b { display: block; font: 400 22px/1.1 var(--titulo); color: var(--vermelha); }

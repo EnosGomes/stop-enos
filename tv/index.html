@@ -17,7 +17,13 @@
 <main id="tela"></main>
 <div id="capa"><div class="logo">STOP!</div><p>Pegue o celular, a turma e a memória.</p><button id="bt-comecar" autofocus>Começar</button></div>
 <div id="conexao" hidden>Reconectando ao servidor…</div>
-<script src="/socket.io/socket.io.js"></script>
+<script>
+// Android System WebView antigo desenha a tela torta: avisa como resolver.
+(function () {
+  var m = /Chrome\/(\d+)/.exec(navigator.userAgent);
+  if (m && +m[1] < 84) document.querySelector('#capa p').textContent = 'Atualize o "Android System WebView" na Play Store da TV e abra o jogo de novo.';
+})();
+</script>
 <script type="module" src="/tv/tv.js"></script>
 </body>
 </html>

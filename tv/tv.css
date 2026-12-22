@@ -1,5 +1,5 @@
 /* 1rem = 16px em 1920x1080. Tudo cresce ou encolhe junto com a tela. */
-html { font-size: min(calc(100vw / 120), calc(100vh / 67.5)); height: 100%; overflow: hidden; }
+html { font-size: calc(100vw / 120); font-size: min(calc(100vw / 120), calc(100vh / 67.5)); height: 100%; overflow: hidden; }
 body { height: 100%; overflow: hidden; font-size: 2rem; display: flex; flex-direction: column;
   background: radial-gradient(circle at 3rem 50%, #29407f 0 1.1rem, transparent 1.15rem) 0 0 / 6rem 11.25rem repeat-y,
     linear-gradient(90deg, transparent 6.6rem, var(--margem) 6.6rem 6.8rem, transparent 6.8rem),
@@ -114,7 +114,7 @@ h1 { font: 400 5rem/1 var(--titulo); }
 /* placar */
 .placar { position: relative; margin-top: 1.5rem; }
 .placar .p { position: absolute; left: 0; right: 0; height: 4.3rem; display: grid; grid-template-columns: 5rem 4.2rem 1fr 14rem 12rem; align-items: center; gap: 1.6rem; font-size: 2.8rem; background: #fff; border: .18rem solid var(--tinta); border-radius: 1rem; padding: 0 1.6rem; transition: transform .9s cubic-bezier(.5, 0, .2, 1); }
-.placar .p:has(.um) { background: var(--marca); }
+.placar .p.um { background: var(--marca); }
 .placar .pos { font: 400 3.4rem/1 var(--titulo); }
 .placar .g { color: var(--certo); text-align: right; }
 .placar .t { font: 400 3.4rem/1 var(--titulo); text-align: right; }
@@ -130,3 +130,7 @@ h1 { font: 400 5rem/1 var(--titulo); }
 .premios > div:nth-child(even) { transform: rotate(1.2deg); }
 .premios b { font: 400 2.6rem/1.1 var(--titulo); display: block; color: var(--vermelha); }
 .resto { text-align: center; margin-top: 1.4rem; background: var(--papel); font-size: 2.2rem; }
+
+/* reações */
+.reacao { position: fixed; bottom: 8rem; z-index: 6; display: flex; align-items: center; gap: 1rem; background: var(--marca); border: .2rem solid var(--tinta); border-radius: 1.6rem; padding: .8rem 1.8rem; font: 400 3.4rem/1 var(--titulo); pointer-events: none; animation: flutua 2.6s ease-out both; }
+@keyframes flutua { 0% { transform: translateY(6rem) scale(.4); opacity: 0; } 12% { transform: none; opacity: 1; } 75% { opacity: 1; } 100% { transform: translateY(-12rem); opacity: 0; } }

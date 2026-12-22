@@ -33,6 +33,7 @@ function risco(quando = 0, dura = 0.12, freq = 3200, vol = 0.12) {
   s.connect(f).connect(g).connect(saida); s.start(ctx.currentTime + quando);
 }
 
+export const temSom = () => !!ctx && !mudo;
 export const som = {
   entrou: () => { nota(420, 0, 0.1, 'sine', 0.5, 700); nota(880, 0.1, 0.16, 'sine', 0.4); },
   clique: () => nota(700, 0, 0.05, 'square', 0.12),

@@ -1,0 +1,17 @@
+# Receita do Render: https://render.com/docs/blueprint-spec
+services:
+  - type: web
+    name: stop-enos
+    runtime: node
+    plan: free
+    region: virginia
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /saude
+    # Só publica se os testes do GitHub passarem.
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: NODE_VERSION
+        value: 24.24.0
+      - key: NODE_ENV
+        value: production

@@ -61,6 +61,8 @@ const cadeado = '<svg viewBox="0 0 24 24" width="20" height="20" role="img" aria
 
 // volta ao portal Tito Games: só no site, nunca na rede local nem no app de TV
 const PORTAL = /\.onrender\.com$/.test(location.hostname) && !/; wv\)/.test(navigator.userAgent) ? 'https://enosgomes.github.io/tito-games/' : '';
+// versão do jogo, contada pelo GitHub: um arquivo do portal preenche <versao-tito>
+if (PORTAL) document.head.append(Object.assign(document.createElement('script'), { src: `${PORTAL}js/versao.js` }));
 
 function mostrarInicio() {
   montada = 'inicio';
@@ -69,7 +71,7 @@ function mostrarInicio() {
   tela._html = null;
   tela.innerHTML = `<div class="abre"><div class="logo">STOP!</div><p>A adedonha de papel e caneta,<br>cada um no seu celular.</p></div>
     <h2>Salas online</h2><div id="salas"><p class="apoio">Procurando salas…</p></div>
-    <p class="apoio rodinha">Todo mundo na mesma casa?<br><a href="/tv">Abra o jogo na TV ou no computador</a></p>${PORTAL ? `<p class="apoio rodinha"><a href="${PORTAL}">Mais jogos no Tito Games</a></p>` : ''}`;
+    <p class="apoio rodinha">Todo mundo na mesma casa?<br><a href="/tv">Abra o jogo na TV ou no computador</a></p>${PORTAL ? `<p class="apoio rodinha"><a href="${PORTAL}">Mais jogos no Tito Games</a><br><versao-tito jogo="stop-enos"></versao-tito></p>` : ''}`;
   pe.hidden = false;
   pintar(pe, '<button class="bt" data-modo="codigo">Tenho um código</button><button class="bt azul cheio" data-modo="criar">Criar sala</button>');
   buscarSalas();

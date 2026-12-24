@@ -236,6 +236,11 @@ comCerteza($('#bt-nova'), 'Todos saem. Confirmar?', () => abrir(true));
 comCerteza($('#bt-voltar'), 'Sair da TV? Confirmar', () => { location.href = '/'; });
 comCerteza($('#bt-criar'), 'Sair da TV? Confirmar', () => { location.href = '/?criar=1'; });
 // No app da TV não há página inicial: o jogo roda aqui dentro e sair encerraria a sala.
+// versão do jogo na capa: só no site, nunca na rede local nem no app de TV
+if (/\.onrender\.com$/.test(location.hostname) && !/; wv\)/.test(navigator.userAgent)) {
+  $('#capa').insertAdjacentHTML('beforeend', '<versao-tito jogo="stop-enos"></versao-tito>');
+  document.head.append(Object.assign(document.createElement('script'), { src: 'https://enosgomes.github.io/tito-games/js/versao.js' }));
+}
 $('#capa-nav').hidden = !!local;
 $('#capa-nav').onclick = (ev) => { const ir = ev.target.dataset.ir; if (ir) location.href = ir; };
 tela.addEventListener('click', (ev) => {

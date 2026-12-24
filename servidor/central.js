@@ -1,5 +1,5 @@
 // Salas e mensagens, sem saber se está no computador (Node) ou dentro da TV (Android).
-import { Sala } from './sala.js';
+import { Sala, MAX_JOGADORES } from './sala.js';
 import { inteiro } from './sorte.js';
 import { limparEntrada, MAX_NOME } from '../regras/texto.js';
 import { REACOES } from '../regras/reacoes.js';
@@ -85,6 +85,15 @@ export class Central {
       .filter((s) => s.online && [...s.jogadores.values()].some((j) => j.conectado))
       .sort((a, b) => (a.fase !== 'espera') - (b.fase !== 'espera') || b.ultimaAtividade - a.ultimaAtividade)
       .slice(0, 30).map((s) => s.resumo());
+  }
+
+  /** Totais para o painel. Pessoa que caiu e ainda não voltou não conta. */
+  contar() {
+    const agora = [...this.salas.values()].reduce((n, s) => n + [...s.jogadores.values()].filter((j) => j.conectado).length, 0);
+    return {
+      salas: { abertas: this.salas.size, limite: this.maxSalas },
+      pessoas: { agora, limite: this.maxSalas * MAX_JOGADORES, porSala: MAX_JOGADORES },
+    };
   }
 
   limpar() {

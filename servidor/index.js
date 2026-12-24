@@ -8,6 +8,7 @@ import { WebSocketServer } from 'ws';
 import { PORTA, ENDERECO_PUBLICO, MAX_SALAS } from '../config.js';
 import { Central } from './central.js';
 import { enderecosLocais } from './rede.js';
+import { rotasDoPainel } from './status.js';
 
 globalThis.crypto ??= webcrypto; // Node 18
 const RAIZ = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -33,6 +34,7 @@ export function criarServidor({ porta = PORTA, escala = 1, maxSalas = MAX_SALAS 
     return (ips.length ? ips : ['localhost']).map((ip) => `http://${ip}:${p}`);
   };
   const central = new Central({ escala, bases, maxSalas });
+  const maquina = rotasDoPainel(app, () => ({ jogo: 'Stop', ...central.contar() }));
 
   const wss = new WebSocketServer({ server: servidor, path: '/ws', maxPayload: 20_000 });
   wss.on('error', () => {}); // o erro de porta já é tratado em ligar()
@@ -51,7 +53,7 @@ export function criarServidor({ porta = PORTA, escala = 1, maxSalas = MAX_SALAS 
   return {
     servidor, central, salas: central.salas, bases,
     ligar: () => new Promise((ok, falha) => { servidor.once('error', falha); servidor.listen(porta, '0.0.0.0', ok); }),
-    desligar: () => new Promise((ok) => { central.desligar(); for (const w of wss.clients) w.terminate(); wss.close(); servidor.close(ok); servidor.closeAllConnections?.(); }),
+    desligar: () => new Promise((ok) => { maquina.parar(); central.desligar(); for (const w of wss.clients) w.terminate(); wss.close(); servidor.close(ok); servidor.closeAllConnections?.(); }),
   };
 }
 

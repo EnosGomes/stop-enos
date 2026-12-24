@@ -277,3 +277,18 @@ test('todos com zero dedos repete o sorteio', async () => {
   await espera(() => p.sala.fase === 'dedos', 'de novo');
   assert.equal(p.sala.rodada, 1);
 });
+
+test('o painel recebe só os totais, sem código de sala nem nomes', async () => {
+  const p = await montar(3);
+  const base = `http://localhost:${p.jogo.servidor.address().port}`;
+  const r = await fetch(`${base}/status`);
+  assert.equal(r.headers.get('access-control-allow-origin'), '*');
+  const texto = await r.text(), d = JSON.parse(texto);
+  assert.deepEqual(d.salas, { abertas: 1, limite: 50 });
+  assert.deepEqual(d.pessoas, { agora: 3, limite: 500, porSala: 10 });
+  assert.ok(d.maquina.memoriaMB > 0);
+  assert.ok(!texto.includes(p.codigo) && !texto.includes('J1'));
+  p.js[0].close();
+  await espera(() => p.jogo.central.contar().pessoas.agora === 2, 'quem caiu sair da conta');
+  assert.equal((await fetch(`${base}/robots.txt`)).status, 200);
+});

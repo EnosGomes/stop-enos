@@ -59,6 +59,9 @@ let privada = false; // na criação
 let listando = null;
 const cadeado = '<svg viewBox="0 0 24 24" width="20" height="20" role="img" aria-label="Com senha"><path d="M7 11V8a5 5 0 0 1 10 0v3" fill="none" stroke="currentColor" stroke-width="2.4"/><rect x="4" y="11" width="16" height="10" rx="2.5" fill="currentColor"/></svg>';
 
+// volta ao portal Tito Games: só no site, nunca na rede local nem no app de TV
+const PORTAL = /\.onrender\.com$/.test(location.hostname) && !/; wv\)/.test(navigator.userAgent) ? 'https://enosgomes.github.io/tito-games/' : '';
+
 function mostrarInicio() {
   montada = 'inicio';
   topo.hidden = true;
@@ -66,7 +69,7 @@ function mostrarInicio() {
   tela._html = null;
   tela.innerHTML = `<div class="abre"><div class="logo">STOP!</div><p>A adedonha de papel e caneta,<br>cada um no seu celular.</p></div>
     <h2>Salas online</h2><div id="salas"><p class="apoio">Procurando salas…</p></div>
-    <p class="apoio rodinha">Todo mundo na mesma casa?<br><a href="/tv">Abra o jogo na TV ou no computador</a></p>`;
+    <p class="apoio rodinha">Todo mundo na mesma casa?<br><a href="/tv">Abra o jogo na TV ou no computador</a></p>${PORTAL ? `<p class="apoio rodinha"><a href="${PORTAL}">Mais jogos no Tito Games</a></p>` : ''}`;
   pe.hidden = false;
   pintar(pe, '<button class="bt" data-modo="codigo">Tenho um código</button><button class="bt azul cheio" data-modo="criar">Criar sala</button>');
   buscarSalas();

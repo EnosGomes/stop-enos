@@ -292,3 +292,35 @@ test('o painel recebe só os totais, sem código de sala nem nomes', async () =>
   await espera(() => p.jogo.central.contar().pessoas.agora === 2, 'quem caiu sair da conta');
   assert.equal((await fetch(`${base}/robots.txt`)).status, 200);
 });
+
+test('TV cria sala online e continua sendo só a tela; quem comanda entra pelo celular', async () => {
+  const p = await montar(0);
+  const tv = p.ligar();
+  const r = await pedir(tv, 'tv:abrir', { nova: true, tipo: 'senha' });
+  assert.equal(tv.e.jogadores.length, 0, 'a TV não vira jogador');
+  assert.match(tv.e.sala.senha, /^\d{4}$/);
+  assert.equal(tv.e.config.distancia, true);
+  const visita = p.ligar();
+  assert.deepEqual((await pedir(visita, 'salas')).salas, [], 'só aparece na lista depois que alguém entra');
+  assert.ok((await pedir(visita, 'entrar', { sala: r.codigo, nome: 'X' })).precisaSenha);
+  const ana = p.ligar();
+  assert.ok(!(await pedir(ana, 'entrar', { sala: r.codigo, nome: 'Ana', convite: tv.e.sala.convite })).erro, 'QR Code dispensa a senha');
+  await espera(() => ana.e, 'estado');
+  assert.equal(ana.e.jogadores[0].anfitriao, true, 'o primeiro celular comanda');
+  const [s] = (await pedir(visita, 'salas')).salas;
+  assert.deepEqual([s.nome, s.jogadores, s.privada], ['Sala de Ana', 1, true]);
+  assert.equal((await pedir(tv, 'tv:minha', { codigo: r.codigo, segredo: r.segredo })).jogadores, 1);
+  assert.deepEqual(await pedir(tv, 'tv:minha', { codigo: r.codigo, segredo: 'x' }), {});
+});
+
+test('endereço do jogo aberto em uma TV leva para a tela da TV', async () => {
+  const p = await montar(0);
+  const base = `http://localhost:${p.jogo.servidor.address().port}`;
+  const ir = async (c, ua) => (await fetch(base + c, { redirect: 'manual', headers: { 'User-Agent': ua } })).headers.get('location');
+  const lg = 'Mozilla/5.0 (Web0S; Linux/SmartTV) Chrome/79.0 Safari/537.36';
+  assert.equal(await ir('/', lg), '/tv');
+  assert.equal(await ir('/?criar=1', lg), '/tv');
+  assert.equal(await ir('/jogar?sala=BCDF', lg), '/tv?sala=BCDF');
+  assert.equal(await ir('/jogar?sala=//x.com', lg), '/tv');
+  assert.equal(await ir('/', 'Mozilla/5.0 (Linux; Android 14; SM-S918B) Chrome/131.0 Mobile Safari/537.36'), null);
+});

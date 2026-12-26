@@ -156,7 +156,13 @@ const jogador = (fn) => ({ fn });
 const anfitriao = (fn) => ({ anfitriao: true, fn });
 
 const ACOES = {
-  'tv:abrir': livre((central, c, { codigo, segredo, nova }) => {
+  // A sala que esta TV já tinha, para oferecer continuar.
+  'tv:minha': livre((central, _c, { codigo, segredo }) => {
+    const s = achar(central, codigo);
+    return s && s.segredoTV === segredo ? { codigo: s.codigo, nome: s.nome, jogadores: s.jogadores.size } : {};
+  }),
+  // A TV só mostra: quem joga entra pelo celular. tipo: 'casa', 'aberta' ou 'senha'.
+  'tv:abrir': livre((central, c, { codigo, segredo, nova, tipo }) => {
     const anterior = achar(central, codigo);
     const dona = anterior && anterior.segredoTV === segredo ? anterior : null;
     c.sala = null;
@@ -164,6 +170,11 @@ const ACOES = {
     const cheio = nova || !dona ? central.semVaga(c.origem) : null;
     if (cheio) return cheio;
     c.sala = !nova && dona ? dona : central.criarSala();
+    if (c.sala !== dona && (tipo === 'aberta' || tipo === 'senha')) {
+      c.sala.online = true;
+      c.sala.config.distancia = true;
+      if (tipo === 'senha') c.sala.identificar({ senha: String(inteiro(10000)).padStart(4, '0') });
+    }
     c.tv = true;
     c.emitir('estado', c.sala.estadoTV());
     return { codigo: c.sala.codigo, segredo: c.sala.segredoTV, enderecos: central.bases() };

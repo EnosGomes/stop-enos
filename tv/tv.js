@@ -1,3 +1,5 @@
+import '/comum/antigos.js';
+import { ehTV } from '/regras/aparelho.js';
 import { $, esc, pintar, SITUACOES, minutos } from '/comum/util.js';
 import { conectar, enderecoWS } from '/comum/conexao.js';
 import { create } from '/comum/qr.js';
@@ -16,26 +18,95 @@ const guardar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } 
 let mudo = ler('stop-mudo') === true;
 
 // ---------- conexão ----------
-const assistir = new URLSearchParams(location.search).get('sala'); // TV de uma sala aberta pelo celular
-function abrir(nova = false) {
+// A TV é sempre só a tela. Quem joga, inclusive quem comanda, entra pelo celular.
+const busca = new URLSearchParams(location.search);
+const assistir = busca.get('sala'); // mostra uma sala que outra pessoa abriu
+const conviteDaUrl = new URLSearchParams(location.hash.slice(1)).get('c');
+let mostrando = false; // já passou do menu
+let tipo = ler('stop-tv')?.tipo || 'casa';
+let erroNoMenu = '';
+
+function abrir(nova = false, noMenu = false) {
   if (assistir) {
-    socket.emit('tv:assistir', { codigo: assistir, senha: $('#tv-senha').value }, (r) => {
+    socket.emit('tv:assistir', { codigo: assistir, senha: $('#tv-senha').value, convite: conviteDaUrl }, (r) => {
       $('#tv-form').hidden = !r.precisaSenha;
-      $('#bt-comecar').hidden = !!r.precisaSenha;
-      if (r.precisaSenha) $('#tv-senha').focus();
-      if (r.erro) { $('#capa p').textContent = r.erro; $('#capa').hidden = false; return; }
+      if (r.erro) { capa(true); texto(r.erro); menu(r.precisaSenha ? 'senha' : 'fim'); if (r.precisaSenha) $('#tv-senha').focus(); return; }
       enderecos = r.enderecos; buscarQR();
+      if (!mostrando) menu('assistir');
     });
     return;
   }
-  socket.emit('tv:abrir', { ...ler('stop-tv'), nova }, async (r) => {
-    if (r.erro) { $('#capa p').textContent = r.erro; $('#capa').hidden = false; return; }
-    guardar('stop-tv', { codigo: r.codigo, segredo: r.segredo });
+  socket.emit('tv:abrir', { ...ler('stop-tv'), nova, tipo }, (r) => {
+    if (r.erro) { mostrando = false; erroNoMenu = r.erro; capa(true); menu('inicio'); return; }
+    guardar('stop-tv', { codigo: r.codigo, segredo: r.segredo, tipo });
     enderecos = r.enderecos;
     indiceIP = Math.min(indiceIP, enderecos.length - 1);
     buscarQR();
+    mostrando = true;
+    if (!noMenu) capa(false); // reconectou com o menu aberto: deixa o menu
   });
 }
+
+// ---------- menu da TV ----------
+const texto = (t) => { $('#capa-texto').textContent = t; };
+function capa(ver) { $('#capa').hidden = !ver; mostrarSom(); if (!ver) { $('#menu')._html = null; document.activeElement?.blur?.(); } }
+let menuAtual = ''; let minha = {}; let certeza = null;
+function menu(qual) {
+  menuAtual = qual;
+  $('#capa').className = qual === 'lista' ? 'lista' : '';
+  certeza = null;
+  const b = (acao, nome, dica = '', classe = '', id = '') => `<button data-m="${acao}" class="${classe}" ${id ? `id="${id}"` : ''}>${nome}${dica ? `<small>${dica}</small>` : ''}</button>`;
+  const por = (t, html) => { if (t) texto(t); pintar($('#menu'), html); $('#menu button')?.focus(); };
+  const casa = b('casa', 'Jogar na mesma casa', local ? '' : 'Todos na frente desta TV', '', 'bt-comecar');
+  if (qual === 'inicio') {
+    const montarInicio = () => {
+      por(erroNoMenu || 'A TV mostra o jogo. Cada um joga pelo seu celular.', local ? b('casa', 'Começar', '', '', 'bt-comecar') : `
+        ${minha.jogadores ? b('continuar', `Continuar ${esc(minha.nome || `a sala ${minha.codigo}`)}`, `${minha.jogadores} ${minha.jogadores === 1 ? 'jogador' : 'jogadores'}`) : ''}
+        ${casa}${b('online', 'Criar sala online', 'Cada um na sua casa, ou misturado')}
+        <div class="dupla">${b('lista', 'Mostrar uma sala online', '', 'fraco')}${ehTV(navigator.userAgent) ? '' : b('jogar', 'Jogar neste aparelho', '', 'fraco')}</div>`);
+      erroNoMenu = '';
+    };
+    minha = {};
+    if (local || !ler('stop-tv')) montarInicio();
+    else socket.emit('tv:minha', ler('stop-tv'), (r) => { if (menuAtual !== 'inicio') return; minha = r.erro ? {} : r; montarInicio(); });
+  } else if (qual === 'online') {
+    por('Quem pode entrar na sala?', `${b('senha', 'Só com senha', 'A TV sorteia a senha. Quem aponta a câmera entra direto.')}${b('aberta', 'Qualquer pessoa', 'A sala aparece na lista para toda a internet.')}${b('inicio', 'Voltar', '', 'fraco')}`);
+  } else if (qual === 'lista') {
+    por('Procurando salas…', b('inicio', 'Voltar', '', 'fraco'));
+    listar();
+  } else if (qual === 'assistir') por('Sala encontrada. Esta TV vai só mostrar o jogo.', b('mostrar', 'Mostrar na TV', '', '', 'bt-comecar') + b('sair', 'Voltar', '', 'fraco'));
+  else por('', b('sair', 'Voltar', '', 'fraco')); // sala que pediu senha ou que não existe
+}
+let listando = null;
+function listar() {
+  if (menuAtual !== 'lista' || $('#capa').hidden) return;
+  socket.emit('salas', {}, (r) => {
+    if (menuAtual !== 'lista') return;
+    clearTimeout(listando); listando = setTimeout(listar, 4000);
+    if (r.erro) return;
+    const foco = document.activeElement?.dataset?.sala;
+    texto(r.salas.length ? 'Qual sala esta TV vai mostrar?' : 'Nenhuma sala online agora.');
+    const mudou = pintar($('#menu'), `<div class="rol">${r.salas.slice(0, 5).map((x) => `<button data-sala="${x.codigo}">${esc(x.nome)}<small>${x.privada ? 'Com senha · ' : ''}${x.jogadores} de ${x.maximo} · ${x.jogando ? `rodada ${x.rodada} de ${x.rodadas}` : 'esperando jogadores'}</small></button>`).join('')}</div><button data-m="inicio" class="fraco">Voltar</button>`);
+    if (mudou) ($(`#menu [data-sala="${foco}"]`) || $('#menu button')).focus();
+  });
+}
+$('#menu').onclick = (ev) => {
+  const b = ev.target.closest('button');
+  if (!b) return;
+  if (b.dataset.sala) { location.href = `/tv?sala=${b.dataset.sala}`; return; }
+  const m = b.dataset.m;
+  if (['inicio', 'online', 'lista'].includes(m)) { menu(m); return; }
+  if (m === 'jogar') { location.href = '/?jogar=1'; return; }
+  if (m === 'sair') { location.href = '/tv'; return; }
+  // Abrir outra sala encerra a que esta TV já tinha: com gente dentro, pede um segundo OK.
+  if (['casa', 'senha', 'aberta'].includes(m) && minha.jogadores && certeza !== m) { certeza = m; b.textContent = `A sala atual acaba. Aperte de novo`; return; }
+  ligarSom();
+  if (!local) { try { document.documentElement.requestFullscreen?.()?.catch?.(() => {}); } catch { /* segue sem tela cheia */ } }
+  if (m === 'mostrar') { mostrando = true; capa(false); return; }
+  if (m !== 'continuar') tipo = m;
+  abrir(m !== 'continuar' && !local);
+};
+
 function buscarQR() {
   const base = enderecos[indiceIP];
   if (!base) qr = null;
@@ -55,9 +126,15 @@ setInterval(() => {
     enderecos = r.enderecos; indiceIP = 0; buscarQR();
   });
 }, 4000);
-socket.on('connect', () => { $('#conexao').hidden = true; abrir(); });
+socket.on('connect', () => {
+  $('#conexao').hidden = true;
+  if (assistir || mostrando) abrir(false, !$('#capa').hidden);
+  else if (!menuAtual) menu(busca.get('menu') === 'online' && !local ? 'online' : 'inicio');
+});
 socket.on('disconnect', () => { $('#conexao').hidden = false; });
-socket.on('encerrada', () => abrir());
+socket.on('encerrada', () => {
+  if (assistir) { mostrando = false; capa(true); texto('Essa sala acabou.'); menu('fim'); } else if (mostrando) abrir();
+});
 socket.on('reacao', ({ id, i }) => {
   if (!e) return;
   const b = document.createElement('div');
@@ -75,6 +152,7 @@ socket.on('estado', (novo) => {
   fimVoto = e.conferencia?.votacao ? agora + e.conferencia.votacao.restante : null;
   if (antes?.fase !== e.fase || antes?.rodada !== e.rodada) marcou = {};
   sonorizar(antes);
+  if (antes && antes.sala.convite !== e.sala.convite && enderecos.length) buscarQR(); // senha nova, QR Code novo
   desenhar();
 });
 
@@ -119,7 +197,7 @@ const TELAS = {
     const regras = [`${c.rodadas} rodadas`, c.tempo ? `${minutos(c.tempo * 1000)} por rodada` : 'sem limite de tempo', c.sorteio === 'dedos' ? 'letra na adedonha' : 'letra na roleta', c.tempoStop ? `${c.tempoStop} s depois do STOP` : 'STOP trava na hora'];
     pintar(tela, `<div class="espera">
       <div class="cartao"><h2>${qr ? 'Aponte a câmera' : 'Conecte a TV ao Wi-Fi'}</h2><div class="qr">${qr?.svg || ''}</div>
-        <p>${qr ? `${qr.base.startsWith('https') ? 'Ou acesse' : 'Celular no mesmo Wi-Fi, ou acesse'}<br>${esc(qr.base.replace(/^https?:\/\//, ''))}/jogar` : 'O QR Code aparece aqui assim que a rede voltar.'}</p><div class="cod">${e.codigo}</div>
+        <p>${qr ? `${qr.base.startsWith('https') ? 'Ou acesse' : 'Celular no mesmo Wi-Fi, ou acesse'}<br>${esc(qr.base.replace(/^https?:\/\//, ''))}/jogar` : 'O QR Code aparece aqui assim que a rede voltar.'}</p><div class="cod">${e.codigo}</div>${e.sala.senha ? `<p>Senha <b class="marca">${esc(e.sala.senha)}</b></p>` : ''}
         ${enderecos.length > 1 ? `<button id="bt-ip">Celular não abre? Trocar endereço (${indiceIP + 1}/${enderecos.length})</button>` : ''}</div>
       <div class="lado"><h1 class="fundo">${e.sala.nome ? esc(e.sala.nome) : e.jogadores.length ? 'Quem está na roda' : 'Esperando a turma…'}</h1>
         <div class="turma">${e.jogadores.map((j) => `<div class="${j.conectado ? '' : 'fora'}" data-j="${j.id}">${avatar(j, '8rem')}<b>${esc(j.nome)}</b><small>${j.anfitriao ? 'anfitrião' : e.config.distancia ? (j.pronto ? 'pronto!' : 'se arrumando…') : ''}</small></div>`).join('')}${'<div><div class="vaga"></div></div>'.repeat(vagas)}</div>
@@ -213,13 +291,9 @@ function quadro() {
 (function girar() { quadro(); requestAnimationFrame(girar); })();
 
 // ---------- botões e controle remoto ----------
-function mostrarSom() { $('#bt-som').textContent = mudo ? 'Som desligado' : 'Som ligado'; definirMudo(mudo); }
+function mostrarSom() { $('#bt-som').textContent = mudo ? 'Som desligado' : 'Som ligado'; definirMudo(mudo || !$('#capa').hidden); }
 mostrarSom();
 $('#bt-som').onclick = () => { mudo = !mudo; guardar('stop-mudo', mudo); mostrarSom(); };
-$('#bt-comecar').onclick = () => {
-  ligarSom(); som.entrou(); $('#capa').hidden = true;
-  if (!local) document.documentElement.requestFullscreen?.().catch(() => {});
-};
 $('#tv-form').onsubmit = (ev) => { ev.preventDefault(); abrir(); };
 /** Com gente na sala, o botão pede um segundo toque antes de agir. */
 function comCerteza(b, aviso, fazer) {
@@ -233,33 +307,39 @@ function comCerteza(b, aviso, fazer) {
   };
 }
 comCerteza($('#bt-nova'), 'Todos saem. Confirmar?', () => abrir(true));
-comCerteza($('#bt-voltar'), 'Sair da TV? Confirmar', () => { location.href = '/'; });
-comCerteza($('#bt-criar'), 'Sair da TV? Confirmar', () => { location.href = '/?criar=1'; });
-// No app da TV não há página inicial: o jogo roda aqui dentro e sair encerraria a sala.
+// O menu fica por cima; a sala e os celulares continuam ligados.
+const irAoMenu = (qual) => { if (assistir) location.href = qual === 'online' ? '/tv?menu=online' : '/tv'; else { capa(true); menu(qual); } };
+$('#bt-voltar').onclick = () => irAoMenu('inicio');
+$('#bt-criar').onclick = () => socket.emit('tv:minha', ler('stop-tv') || {}, (r) => { minha = r.erro ? {} : r; irAoMenu('online'); });
 // versão do jogo na capa: só no site, nunca na rede local nem no app de TV
 if (/\.onrender\.com$/.test(location.hostname) && !/; wv\)/.test(navigator.userAgent)) {
   $('#capa').insertAdjacentHTML('beforeend', '<versao-tito jogo="stop-enos"></versao-tito>');
   document.head.append(Object.assign(document.createElement('script'), { src: 'https://enosgomes.github.io/tito-games/js/versao.js' }));
 }
-$('#capa-nav').hidden = !!local;
-$('#capa-nav').onclick = (ev) => { const ir = ev.target.dataset.ir; if (ir) location.href = ir; };
 tela.addEventListener('click', (ev) => {
   if (ev.target.id !== 'bt-ip') return;
   indiceIP = (indiceIP + 1) % enderecos.length;
   buscarQR();
   setTimeout(() => $('#bt-ip')?.focus(), 200);
 });
-$('#bt-comecar').focus();
 
 // Setas do controle: vai para o botão visível mais próximo na direção apertada.
 const DIRECOES = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 document.addEventListener('keydown', (ev) => {
-  if (ev.key === 'Escape' || ev.key === 'GoBack') { document.activeElement?.blur(); return; }
+  // Voltar do controle: 461 é o da LG (webOS) e 10009 o da Samsung (Tizen).
+  if (['Escape', 'GoBack', 'BrowserBack'].includes(ev.key) || ev.keyCode === 461 || ev.keyCode === 10009) {
+    if (local) return;
+    if (!$('#capa').hidden) { if (['online', 'lista'].includes(menuAtual)) { ev.preventDefault(); menu('inicio'); } else if (assistir) { ev.preventDefault(); location.href = '/tv'; } return; }
+    ev.preventDefault();
+    irAoMenu('inicio');
+    return;
+  }
   const d = DIRECOES[ev.key];
   if (!d) return;
+  if (document.activeElement?.tagName === 'INPUT' && d[0]) return; // setas dentro do texto
   ev.preventDefault();
   const raiz = $('#capa').hidden ? document : $('#capa');
-  const botoes = [...raiz.querySelectorAll('button')].filter((b) => b.offsetParent);
+  const botoes = [...raiz.querySelectorAll('button, input')].filter((b) => b.offsetParent);
   const centro = (el) => { const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
   const foco = botoes.includes(document.activeElement) ? document.activeElement : null;
   if (!foco) { botoes[0]?.focus(); return; }

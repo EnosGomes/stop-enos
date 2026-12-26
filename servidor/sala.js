@@ -149,6 +149,7 @@ export class Sala {
     };
     this.zerarJogador(j);
     this.jogadores.set(j.id, j);
+    if (this.online && !this.nome) this.nome = `Sala de ${nome}`; // sala aberta na TV ganha o nome de quem comanda
     if (!this.anfitriaoId) this.anfitriaoId = j.id;
     this.avisar();
     return { id: j.id, segredo: j.segredo };
@@ -596,6 +597,7 @@ export class Sala {
 
   estadoTV() {
     const e = this.estado();
+    e.sala.senha = this.senha; // a TV mostra para quem está na frente dela
     if (this.fase === 'sorteio') e.sorteio = this.sorteio;
     return e;
   }

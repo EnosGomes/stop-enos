@@ -1,3 +1,4 @@
+import '/comum/antigos.js';
 import { $, esc, pintar, SITUACOES, minutos } from '/comum/util.js';
 import { conectar, enderecoWS } from '/comum/conexao.js';
 import { avatar, maos, CORES, NOMES_AVATARES } from '/comum/desenhos.js';
@@ -6,7 +7,15 @@ import { OPCOES } from '/regras/opcoes.js';
 import { REACOES } from '/regras/reacoes.js';
 import { momento } from '/comum/sorteio.js';
 import { som, ligarSom, definirMudo } from '/comum/sons.js';
+import { pareceTV } from '/regras/aparelho.js';
 import { comecaCom } from '/regras/texto.js';
+
+// TV nunca é jogador. O servidor já desvia as conhecidas; aqui ficam as que se disfarçam de celular.
+const buscaUrl = new URLSearchParams(location.search);
+try { if (buscaUrl.has('jogar')) sessionStorage.setItem('stop-jogar', '1'); } catch { /* segue */ }
+const querJogar = () => { try { return sessionStorage.getItem('stop-jogar') === '1'; } catch { return buscaUrl.has('jogar'); } };
+if (pareceTV(navigator.userAgent, navigator.maxTouchPoints) && !querJogar()) location.replace(`/tv${buscaUrl.get('sala') ? `?sala=${encodeURIComponent(buscaUrl.get('sala'))}` : ''}${location.hash}`);
+const telaGrande = () => window.innerWidth >= 900 && !navigator.maxTouchPoints;
 
 const socket = conectar({ url: enderecoWS() });
 const topo = $('#topo'); const tela = $('#tela'); const pe = $('#pe');
@@ -69,7 +78,7 @@ function mostrarInicio() {
   topo.hidden = true;
   tela.className = 'limpa';
   tela._html = null;
-  tela.innerHTML = `<div class="abre"><div class="logo">STOP!</div><p>A adedonha de papel e caneta,<br>cada um no seu celular.</p></div>
+  tela.innerHTML = `<div class="abre"><div class="logo">STOP!</div><p>A adedonha de papel e caneta,<br>cada um no seu celular.</p></div>${telaGrande() ? '<a class="bt verde tela-tv" href="/tv">Usar esta tela como TV<small>Todos jogam pelo celular</small></a>' : ''}
     <h2>Salas online</h2><div id="salas"><p class="apoio">Procurando salas…</p></div>
     <p class="apoio rodinha">Todo mundo na mesma casa?<br><a href="/tv">Abra o jogo na TV ou no computador</a></p>${PORTAL ? `<p class="apoio rodinha"><a href="${PORTAL}">Mais jogos no Tito Games</a><br><versao-tito jogo="stop-enos"></versao-tito></p>` : ''}`;
   pe.hidden = false;

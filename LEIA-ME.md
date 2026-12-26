@@ -10,6 +10,14 @@ A TV mostra o jogo e cada pessoa escreve no próprio celular. De 2 a 10 jogadore
 
 Tudo aparece no próprio celular. Quem quiser ver em uma TV ou computador abre `/tv?sala=CÓDIGO`.
 
+## Na TV (Android TV, LG webOS, Samsung Tizen)
+
+Abra o endereço do jogo no navegador da TV. Ela vira sozinha a tela do jogo, com o QR Code; todos entram pelo celular, e o primeiro a entrar comanda a partida.
+
+- **Jogar na mesma casa:** todos na frente da TV.
+- **Criar sala online:** a TV mostra o jogo e os celulares podem estar em qualquer lugar. Com senha, a TV sorteia 4 números.
+- **Mostrar uma sala online:** a TV acompanha uma sala que já existe.
+
 ## Jogar em casa, com a TV e o computador
 
 1. Instale o [Node.js](https://nodejs.org) (versão 18 ou mais nova) no computador.

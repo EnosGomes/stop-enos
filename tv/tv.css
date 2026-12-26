@@ -9,7 +9,7 @@ body { height: 100%; overflow: hidden; font-size: 2rem; display: flex; flex-dire
 #sala { margin-left: auto; }
 #sala b { font: 400 3rem/1 var(--titulo); letter-spacing: .12em; margin-left: .4rem; }
 #topo button { font-size: 1.8rem; padding: .4rem 1.2rem; border: .18rem solid var(--tinta); border-radius: .8rem; background: var(--papel); }
-button:focus-visible { outline: .5rem solid var(--marca); box-shadow: 0 0 0 .7rem var(--tinta); }
+button:focus { outline: .5rem solid var(--marca); box-shadow: 0 0 0 .7rem var(--tinta); }
 main { flex: 1; min-height: 0; padding: 1.5rem 6rem 3.4rem 10rem; position: relative; }
 .fundo { background: var(--papel); }
 h1 { font: 400 5rem/1 var(--titulo); }
@@ -20,10 +20,17 @@ h1 { font: 400 5rem/1 var(--titulo); }
 #capa { inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2.5rem; background: var(--caneta); color: #fff; font-size: 3rem; }
 .logo { font: 400 22rem/.8 var(--titulo); color: #fff; transform: rotate(-5deg); text-shadow: .7rem .7rem 0 var(--vermelha); }
 #capa versao-tito { position: absolute; bottom: 2rem; font-size: 2rem; }
-#capa button { background: var(--marca); color: var(--tinta); font: 400 5rem/1 var(--titulo); padding: 1.4rem 5rem; border-radius: 1.4rem; margin-top: 2rem; }
-#capa button:focus-visible { outline-color: #fff; }
-#capa-nav { display: flex; gap: 2rem; }
-#capa #capa-nav button { background: none; color: #fff; border: .25rem solid #fff; font: 400 2.8rem/1 var(--texto); padding: 1.1rem 2.4rem; margin: 0; }
+#capa .logo { font-size: 14rem; }
+#capa.lista .logo { display: none; }
+#capa button { background: #fff; color: var(--tinta); font: 400 3.6rem/1.1 var(--titulo); padding: 1.4rem 3rem; border-radius: 1.4rem; }
+#capa button:focus { background: var(--marca); }
+#menu { width: 62rem; display: grid; grid-gap: 1.4rem; gap: 1.4rem; margin-top: 1rem; }
+#menu button small { display: block; font: 400 2.1rem/1.2 var(--texto); margin-top: .3rem; }
+#menu .fraco { background: none; color: #fff; border: .2rem solid #fff; font: 400 2.6rem/1.1 var(--texto); padding: 1rem 2rem; }
+#menu .fraco:focus { background: var(--marca); color: var(--tinta); }
+#menu .dupla { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; grid-gap: 1.4rem; gap: 1.4rem; }
+#menu .rol { display: grid; grid-gap: 1rem; gap: 1rem; }
+#capa button:focus { outline-color: #fff; }
 #topo button { white-space: nowrap; }
 #topo { gap: 1.6rem; }
 #tv-form { display: flex; gap: 1.5rem; margin-top: 2rem; }
@@ -142,3 +149,15 @@ h1 { font: 400 5rem/1 var(--titulo); }
 /* reações */
 .reacao { position: fixed; bottom: 8rem; z-index: 6; display: flex; align-items: center; gap: 1rem; background: var(--marca); border: .2rem solid var(--tinta); border-radius: 1.6rem; padding: .8rem 1.8rem; font: 400 3.4rem/1 var(--titulo); pointer-events: none; animation: flutua 2.6s ease-out both; }
 @keyframes flutua { 0% { transform: translateY(6rem) scale(.4); opacity: 0; } 12% { transform: none; opacity: 1; } 75% { opacity: 1; } 100% { transform: translateY(-12rem); opacity: 0; } }
+
+/* TVs sem "gap" em caixas flexíveis */
+.sem-gap #topo, .sem-gap #capa, .sem-gap #tv-form, .sem-gap .lado, .sem-gap .centro, .sem-gap .roda, .sem-gap .jog .caixa, .sem-gap .alfabeto, .sem-gap .stop, .sem-gap .stop p, .sem-gap .conf, .sem-gap .conf .cab, .sem-gap .votos, .sem-gap .podio, .sem-gap .reacao { gap: 0; }
+.sem-gap #topo > * + *, .sem-gap #tv-form > * + *, .sem-gap .stop p > * + *, .sem-gap .conf .cab > * + *, .sem-gap .podio > * + *, .sem-gap .reacao > * + * { margin-left: 1.6rem; }
+.sem-gap #topo #sala { margin-left: auto; }
+.sem-gap .votos b { margin-left: auto; padding-left: 2rem; }
+.sem-gap #capa > * + *, .sem-gap .stop > * + * { margin-top: 2.5rem; }
+.sem-gap .lado > * + *, .sem-gap .centro > * + * { margin-top: 2.2rem; }
+.sem-gap .lado > .regras, .sem-gap .conf > .rodinha, .sem-gap .conf > .votos { margin-top: auto; }
+.sem-gap .conf > ul { margin-top: 1.6rem; }
+.sem-gap .roda > * { margin: 1rem 1.3rem; }
+.sem-gap .jog .caixa > * + *, .sem-gap .alfabeto > * + * { margin-left: .4rem; }

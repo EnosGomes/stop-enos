@@ -1,5 +1,6 @@
 import http from 'node:http';
-import { readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { webcrypto } from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -8,23 +9,35 @@ import { WebSocketServer } from 'ws';
 import { PORTA, ENDERECO_PUBLICO, MAX_SALAS } from '../config.js';
 import { Central } from './central.js';
 import { enderecosLocais } from './rede.js';
+import { ehTV } from '../regras/aparelho.js';
 import { rotasDoPainel } from './status.js';
 
 globalThis.crypto ??= webcrypto; // Node 18
 const RAIZ = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SILENCIO = 12000; // celular calado por mais que isso é considerado fora
 
-export function criarServidor({ porta = PORTA, escala = 1, maxSalas = MAX_SALAS } = {}) {
+export function criarServidor({ porta = PORTA, escala = 1, maxSalas = MAX_SALAS, telas = null } = {}) {
+  // telas: pasta com os arquivos já convertidos para aparelhos antigos. Sem ela, usa os originais.
+  const achar = (arquivo) => (telas && existsSync(path.join(telas, arquivo)) ? path.join(telas, arquivo) : path.join(RAIZ, arquivo));
   const app = express();
   const servidor = http.createServer(app);
   app.disable('x-powered-by');
   app.get('/saude', (_q, r) => r.json({ ok: true })); // o Render usa para saber se subiu
   // A prévia do link no WhatsApp precisa do endereço completo da imagem.
-  const celular = readFileSync(path.join(RAIZ, 'celular/index.html'), 'utf8');
-  const paginaCelular = (_q, r) => r.type('html').send(celular.replaceAll('__SITE__', ENDERECO_PUBLICO.replace(/\/$/, '')));
+  const celular = readFileSync(achar('celular/index.html'), 'utf8');
+  const paginaCelular = (q, r) => {
+    r.set('Vary', 'User-Agent');
+    // Aberto em uma TV, qualquer endereço do jogo vira a tela da TV.
+    if (ehTV(q.get('user-agent'))) {
+      const sala = /^[a-z]{4}$/i.test(q.query.sala) ? `?sala=${q.query.sala}` : '';
+      return r.set('Cache-Control', 'no-store').redirect(302, `/tv${sala}`);
+    }
+    return r.type('html').send(celular.replaceAll('__SITE__', ENDERECO_PUBLICO.replace(/\/$/, '')));
+  };
   app.get(['/', '/jogar'], paginaCelular);
 
-  app.get('/tv', (_q, r) => r.sendFile(path.join(RAIZ, 'tv/index.html')));
+  app.get('/tv', (_q, r) => r.sendFile(achar('tv/index.html')));
+  if (telas) app.use(express.static(telas, { index: false, redirect: false }));
   for (const pasta of ['tv', 'celular', 'comum', 'regras']) app.use(`/${pasta}`, express.static(path.join(RAIZ, pasta)));
 
   const bases = () => {
@@ -58,7 +71,16 @@ export function criarServidor({ porta = PORTA, escala = 1, maxSalas = MAX_SALAS 
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const jogo = criarServidor();
+  let telas = null;
+  try {
+    const { montar } = await import('../ferramentas/montar.mjs');
+    telas = mkdtempSync(path.join(tmpdir(), 'stop-'));
+    await montar(telas);
+  } catch (e) {
+    telas = null;
+    console.warn('Aviso: usando as telas originais; TVs antigas podem não abrir.', e.message);
+  }
+  const jogo = criarServidor({ telas });
   try {
     await jogo.ligar();
     const p = jogo.servidor.address().port;
